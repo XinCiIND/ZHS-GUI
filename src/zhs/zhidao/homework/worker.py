@@ -7,6 +7,7 @@ doHomework → 生成答案（缓存/LLM）→ saveStudentAnswer → submit
 
 from __future__ import annotations
 
+import contextlib
 import random
 import time
 from collections.abc import Callable
@@ -49,10 +50,7 @@ def is_login_state_error(message: str) -> bool:
 
     典型报文：API error -1: 用户登录信息有误,请重新登录后提交！
     """
-    return any(
-        kw in message
-        for kw in ("用户登录信息有误", "登录信息有误", "请重新登录后提交")
-    )
+    return any(kw in message for kw in ("用户登录信息有误", "登录信息有误", "请重新登录后提交"))
 
 
 class HomeworkWorker:
@@ -259,9 +257,7 @@ class HomeworkWorker:
 
             # 保存答案
             try:
-                self._save_answer(
-                    question, answer, item, recruit_id, school_id, stu_exam_id
-                )
+                self._save_answer(question, answer, item, recruit_id, school_id, stu_exam_id)
                 answer_count += 1
                 self._reporter.print(f"    {msg_done('已保存')}")
                 logger.debug(f"第 {i} 题答案已保存: {answer}")
@@ -292,9 +288,7 @@ class HomeworkWorker:
         # 还会把服务端这份作业留在半残状态（浏览器打开已提交页面白屏）
         if answer_count <= 0:
             logger.error(f"作业 {item.exam_name}: 没有答案保存成功，跳过提交")
-            self._reporter.print(
-                f"  {msg_error('没有答案保存成功，跳过提交（避免提交空卷拿 0 分）')}"
-            )
+            self._reporter.print(f"  {msg_error('没有答案保存成功，跳过提交（避免提交空卷拿 0 分）')}")
             return 0.0
 
         score_rate = self._submit(item, recruit_id, answer_count, stu_exam_id)
@@ -357,7 +351,6 @@ class HomeworkWorker:
         recruit_id: str,
     ) -> bool:
         """尝试自动过码并上报 validateSlideToken；任何失败都返回 False。"""
-        from zhs.captcha.service import CaptchaTrigger
 
         # 未启用（或缺少 fp）时不做任何提示与请求，直接按验证码异常处理
         if not self._session.captcha.enabled():
@@ -375,9 +368,7 @@ class HomeworkWorker:
             # 滑块优先：纯 OpenCV 求解，实测通过率 ~100% 且仅需 1.6 秒；
             # 点选依赖视觉模型定位字符，实测通过率仅 ~40%、耗时 28 秒。
             # 作业页原生验证码是点选，必须先试点选
-            solution = self._session.captcha.solve_any(
-                _HOMEWORK_CAPTCHA_REFERER, prefer="click"
-            )
+            solution = self._session.captcha.solve_any(_HOMEWORK_CAPTCHA_REFERER, prefer="click")
         except Exception as err:
             logger.warning(f"验证码求解异常: {err}")
             return False
@@ -753,11 +744,13 @@ class HomeworkWorker:
                     "dataIds": "",
                     "questionType": question.question_type_id,
                 }
+
+                def _save_answer_call(_payload: dict[str, Any] = answer_item) -> Any:
+                    return self._session.homework_save_answer(_payload, recruit_id)
+
                 try:
                     self._with_captcha(
-                        lambda: self._session.homework_save_answer(
-                            answer_item, recruit_id
-                        ),
+                        _save_answer_call,
                         item,
                         recruit_id,
                     )
@@ -773,10 +766,7 @@ class HomeworkWorker:
                     last_exc = e
                     if "滑块" in error_msg or "验证" in error_msg:
                         break
-                    if not (
-                        is_login_state_error(error_msg)
-                        or "参数不合法" in error_msg
-                    ):
+                    if not (is_login_state_error(error_msg) or "参数不合法" in error_msg):
                         raise
                     logger.warning(
                         f"保存答案被拒({src} stuExamId={sid}, 第{attempt}次): "
@@ -787,10 +777,8 @@ class HomeworkWorker:
                     )
                     if attempt == 1:
                         # 第一次被拒：刷新 CAS 登录态后用同一个 id 再试
-                        try:
+                        with contextlib.suppress(Exception):
                             self._session.exam_sso_login()
-                        except Exception:
-                            pass
             # 换下一个候选 id
 
         error_msg = str(last_exc) if last_exc else "未知错误"

@@ -1043,7 +1043,7 @@ class TestSpeedOverride:
     """运行期倍速覆盖：改倍速后主循环立刻按新倍速推进。"""
 
     @staticmethod
-    def _run(session: ZhsSession, target: int = 8, override: float | None = None):
+    def _run(session: ZhsSession, target: int = 8, override: float | None = None) -> list[str]:
         from zhs.zhidao.video import set_speed_override
 
         lines: list[str] = []

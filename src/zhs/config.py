@@ -55,8 +55,7 @@ class VideoConfig(BaseModel):
     )
     skip_on_captcha: bool = Field(
         default=True,
-        description="验证码自动求解失败时是否跳过当前视频继续下一个（true）。"
-        "false = 沿用原行为：直接停止整门课程",
+        description="验证码自动求解失败时是否跳过当前视频继续下一个（true）。false = 沿用原行为：直接停止整门课程",
     )
     max_captcha_failures: int = Field(
         default=3,
@@ -211,8 +210,7 @@ class CaptchaConfig(BaseModel):
         default=60.0,
         ge=0.0,
         le=600.0,
-        description="验证码重试间隔（秒）。易盾按请求频率限流，密集求解会被拒；"
-        "间隔足够长即可恢复通过，默认 60 秒",
+        description="验证码重试间隔（秒）。易盾按请求频率限流，密集求解会被拒；间隔足够长即可恢复通过，默认 60 秒",
     )
     save_challenge_dir: str = Field(default="", description="验证码素材落盘目录（排查用）")
 

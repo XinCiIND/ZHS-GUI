@@ -85,21 +85,17 @@ def check_captcha_config(config: AppConfig) -> None:
         return
 
     from zhs.captcha.fp import normalize_fp, validate_fp_format
-    from zhs.exceptions import ZhsError
 
     problems = validate_fp_format(normalize_fp(cap.fp))
     if problems:
         # 不要因此让整个程序瘫痪：验证码只是可选能力，坏了就关掉它，
         # 程序仍可用扫码登录 / 浏览器登录态导入继续工作。
-        logger.warning(
-            "验证码配置不可用，已自动关闭该能力（不影响扫码登录）：%s", "; ".join(problems)
-        )
+        logger.warning("验证码配置不可用，已自动关闭该能力（不影响扫码登录）：%s", "; ".join(problems))
         cap.enabled = False
         return
     if not cap.api_key.strip() or not cap.model.strip():
         logger.warning(
-            "验证码识图参数未配置（api_key / model），已自动关闭验证码能力"
-            "（不影响扫码登录与浏览器登录态导入）"
+            "验证码识图参数未配置（api_key / model），已自动关闭验证码能力（不影响扫码登录与浏览器登录态导入）"
         )
         cap.enabled = False
 
@@ -266,9 +262,7 @@ def init_llm(config: AppConfig) -> Any:
     ai = config.ai
     if not ai.enabled:
         # 以前这里静默返回 None，作业会退化成随机作答（得分率接近 0）且毫无提示
-        logger.warning(
-            "LLM 未启用（config.ai.enabled=false），作业将退化为随机作答，得分率会很低"
-        )
+        logger.warning("LLM 未启用（config.ai.enabled=false），作业将退化为随机作答，得分率会很低")
         return None
     if not ai.api_key:
         logger.warning("API key 为空，LLM 不可用，将使用随机答题")

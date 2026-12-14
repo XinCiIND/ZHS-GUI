@@ -6,6 +6,7 @@
 
 from dataclasses import dataclass
 from io import BytesIO
+from typing import Literal, cast
 
 import httpx
 from loguru import logger
@@ -83,7 +84,7 @@ class CaptchaService:
         order = [prefer] + [k for k in ("slide", "click") if k != prefer]
         for idx, kind in enumerate(order):
             trigger = CaptchaTrigger(
-                kind=kind, referer=referer, width_override=width_override
+                kind=cast(Literal["slide", "click"], kind), referer=referer, width_override=width_override
             )
             # 首选类型给足重试（带退避）；兜底类型只试一次
             rounds = self._cfg.max_retry if idx == 0 else 1
@@ -92,9 +93,7 @@ class CaptchaService:
                     return solution
                 if attempt < rounds:
                     wait = self._cfg.retry_interval * attempt
-                    logger.info(
-                        f"{kind} 求解未通过（{attempt}/{rounds}），{wait}s 后重试"
-                    )
+                    logger.info(f"{kind} 求解未通过（{attempt}/{rounds}），{wait}s 后重试")
                     _time.sleep(wait)
             logger.info(f"{kind} 多次未通过，尝试下一种类型")
         return None

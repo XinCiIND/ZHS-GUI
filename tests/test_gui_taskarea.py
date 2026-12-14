@@ -10,8 +10,9 @@
 import os
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import pytest
 
@@ -48,7 +49,7 @@ def app(gui: Any) -> Iterator[Any]:
 
 
 @pytest.fixture(autouse=True)
-def _reset(app: Any) -> Iterator[None]:
+def _reset(app: Any) -> None:
     """每个用例从干净状态开始。"""
     app._clear_tasks()
     app._active_course_id = 0
@@ -61,7 +62,7 @@ def _reset(app: Any) -> Iterator[None]:
 
 def _feed(app: Any, vid: int, pct: float = 10.0) -> None:
     bar = "#" * int(pct / 5)
-    line = "playing %d [%s%s] %.1f%%" % (vid, bar, " " * (40 - len(bar)), pct)
+    line = f"playing {vid} [{bar}{' ' * (40 - len(bar))}] {pct:.1f}%"
     app._handle_progress("\r" + line)
 
 
@@ -70,7 +71,7 @@ def _row_visible(app: Any, key: str) -> bool:
     canvas = app.task_canvas
     top = canvas.canvasy(0)
     y = row.frame.winfo_y()
-    return y >= top - 1 and y < top + canvas.winfo_height()
+    return bool(y >= top - 1 and y < top + canvas.winfo_height())
 
 
 class TestTaskAreaVisibility:
@@ -199,7 +200,7 @@ class TestResponsiveToolbar:
             app.root.update_idletasks()
             texts = self._texts(app)
             for name in self.PRIORITY:
-                assert name in texts, "窄屏下丢失关键按钮: %s" % name
+                assert name in texts, f"窄屏下丢失关键按钮: {name}"
         finally:
             app.root.geometry(old)
             app.root.update()
@@ -210,8 +211,7 @@ class TestResponsiveToolbar:
             app.root.update()
             app.root.update_idletasks()
             assert app.bar.winfo_reqwidth() <= app.bar.winfo_width(), (
-                "顶栏在 %s 下溢出：%d > %d"
-                % (width, app.bar.winfo_reqwidth(), app.bar.winfo_width())
+                f"顶栏在 {width} 下溢出：{app.bar.winfo_reqwidth()} > {app.bar.winfo_width()}"
             )
 
     def test_task_row_is_right_aligned(self, app: Any) -> None:
@@ -233,7 +233,7 @@ class TestLocalEta:
     def _row(self, app: Any, cid: int = 123) -> str:
         item = app.tree.insert("", "end", values=("课程", cid, 456, "-", "-"))
         app._course_items[cid] = item
-        return item
+        return str(item)
 
     def test_course_eta_counts_down_locally(self, app: Any) -> None:
         item = self._row(app)
@@ -268,8 +268,6 @@ class TestLocalEta:
         finally:
             app._active_course_id = 0
             app._video_task_active = False
-
-
 
     def test_scan_does_not_reset_live_countdown(self, app: Any) -> None:
         """扫描回来的服务端旧快照不能把正在走的倒计时拉回整门课时长。"""
@@ -346,9 +344,7 @@ class TestLocalEta:
 
     def test_video_row_shows_single_video_eta(self, app: Any) -> None:
         """任务行显示剩余内容时间（随倍速变化，能看出倍速是否生效）。"""
-        app._handle_progress(
-            "\rplaying 5101 [####################] 45.0% eta=125s v=250s"
-        )
+        app._handle_progress("\rplaying 5101 [####################] 45.0% eta=125s v=250s")
         app.root.update()
         assert app._rows["v:5101"].time_label.cget("text") == "内容 4:10"
 
@@ -359,8 +355,6 @@ class TestLocalEta:
         rows = [r for k, r in app._rows.items() if k.startswith("hw:")]
         assert rows, "应生成作业任务行"
         assert rows[0].time_label.cget("text") == "--"
-
-
 
     def test_full_progress_shows_completed(self, app: Any) -> None:
         """进度到 100% 时状态应为"完成"，不是"播放中"。"""
@@ -436,13 +430,13 @@ class TestAccountSwitchAndOverlay:
         """旧账号显示"已完成"的课程，换账号后不能沿用旧计划。"""
         item = app.tree.insert("", "end", values=("课程", 123, 456, "-", "-"))
         app._course_items[123] = item
-        app._update_course_row(123, "-", 1000.0, 0)   # 旧账号：全部刷完
+        app._update_course_row(123, "-", 1000.0, 0)  # 旧账号：全部刷完
         assert app._plan_wall_text(123) == "已完成"
         # 换账号
         app._reset_course_state()
         item2 = app.tree.insert("", "end", values=("课程", 123, 456, "-", "-"))
         app._course_items[123] = item2
-        app._update_course_row(123, "-", 1000.0, 2)   # 新账号：还有 2 个没刷
+        app._update_course_row(123, "-", 1000.0, 2)  # 新账号：还有 2 个没刷
         assert app._plan_wall_text(123) != "已完成"
 
     def test_activity_overlay_shows_progress(self, app: Any) -> None:
@@ -477,4 +471,4 @@ class TestAccountSwitchAndOverlay:
         app.root.update()
         wide = int(app._activity.canvas.cget("width"))
         assert narrow < wide
-        assert app._activity.MIN_W <= narrow and wide <= app._activity.MAX_W
+        assert narrow >= app._activity.MIN_W and wide <= app._activity.MAX_W

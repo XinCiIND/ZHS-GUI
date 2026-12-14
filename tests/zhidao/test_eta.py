@@ -4,6 +4,7 @@
 墙钟时间 = 累计秒 / 倍速 + 随机暂停期望开销 + 每视频固定开销。
 """
 
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,9 +18,9 @@ from zhs.zhidao.models import (
     ZhidaoCourse,
 )
 from zhs.zhidao.video import (
-    estimate_course_remaining_seconds,
     ETA_VIDEO_OVERHEAD_SECONDS,
     ZhidaoVideoPlayer,
+    estimate_course_remaining_seconds,
     format_duration,
     format_eta_line,
 )
@@ -50,7 +51,7 @@ def _make_ctx(specs: list[tuple[int, int, int, int]]) -> ZhidaoContext:
     return ZhidaoContext(course=course, chapters=[chapter], videos=videos)
 
 
-def _player(**kwargs) -> ZhidaoVideoPlayer:
+def _player(**kwargs: Any) -> ZhidaoVideoPlayer:
     return ZhidaoVideoPlayer(MagicMock(), **kwargs)
 
 
@@ -146,13 +147,19 @@ class TestEstimateCourseRemainingSeconds:
     def test_matches_player_estimate(self) -> None:
         ctx = _make_ctx([(1, 600, 0, 0), (2, 900, 0, 0)])
         player = ZhidaoVideoPlayer(
-            MagicMock(), speed=2.0, end_threshold=0.91,
-            pause_chance=0.0025, pause_seconds=30,
+            MagicMock(),
+            speed=2.0,
+            end_threshold=0.91,
+            pause_chance=0.0025,
+            pause_seconds=30,
         )
         a = player._estimate_remaining_seconds(ctx)
         b = estimate_course_remaining_seconds(
-            ctx, speed=2.0, end_threshold=0.91,
-            pause_chance=0.0025, pause_seconds=30,
+            ctx,
+            speed=2.0,
+            end_threshold=0.91,
+            pause_chance=0.0025,
+            pause_seconds=30,
         )
         assert a == pytest.approx(b)
 

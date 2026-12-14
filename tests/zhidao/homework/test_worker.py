@@ -1,6 +1,7 @@
 """知到作业做题器测试"""
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -994,7 +995,7 @@ class TestHomeworkWorkerCaptcha:
 class TestSaveAnswerLoginRetry:
     """保存答案被拒(登录信息有误)时自动重做 CAS SSO 并重试。"""
 
-    def _worker(self):
+    def _worker(self) -> tuple[MagicMock, HomeworkWorker]:
         session = _make_mock_session()
         config = _make_config()
         cache = _make_cache()
@@ -1008,7 +1009,7 @@ class TestSaveAnswerLoginRetry:
         question = _make_question(eid="eid1==", qid=42)
         calls = {"n": 0}
 
-        def fake_save(answer_item, recruit_id):
+        def fake_save(answer_item: dict[str, Any], recruit_id: str) -> dict[str, Any]:
             calls["n"] += 1
             if calls["n"] == 1:
                 raise ApiError(-1, "用户登录信息有误,请重新登录后提交！")
@@ -1025,9 +1026,7 @@ class TestSaveAnswerLoginRetry:
         session, worker = self._worker()
         item = _make_item()
         question = _make_question(eid="eid1==", qid=42)
-        session.homework_save_answer.side_effect = ApiError(
-            -1, "用户登录信息有误,请重新登录后提交！"
-        )
+        session.homework_save_answer.side_effect = ApiError(-1, "用户登录信息有误,请重新登录后提交！")
         with pytest.raises(ZhsError) as exc:
             worker._save_answer(question, 1, item, "1064", "1064")
         assert "重新登录" in str(exc.value)

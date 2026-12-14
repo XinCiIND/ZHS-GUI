@@ -103,3 +103,10 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false  # 测试代码允许省略返回类型
+
+[[tool.mypy.overrides]]
+# 仓库根目录的桌面 GUI 脚本是独立应用：不属于 zhs 库、不进 wheel，
+# 严格类型检查不覆盖它，避免把 tkinter 动态代码拖进库级检查。
+module = "zhs_gui"
+follow_imports = "skip"
+ignore_errors = true

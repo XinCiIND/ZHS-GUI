@@ -147,9 +147,7 @@ class ExamWorker(HomeworkWorker):
 
             # 保存答案
             try:
-                self._save_answer(
-                    question, answer, exam, recruit_id, school_id, stu_exam_id
-                )
+                self._save_answer(question, answer, exam, recruit_id, school_id, stu_exam_id)
                 answer_count += 1
                 self._reporter.print(f"    {msg_done('已保存')}")
                 logger.debug(f"第 {i} 题答案已保存: {answer}")

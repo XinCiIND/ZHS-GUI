@@ -57,10 +57,7 @@ _SPEED_OVERRIDE: float | None = None
 def set_speed_override(value: float | None) -> None:
     """设置运行期倍速覆盖（None 或 0 表示取消覆盖）。"""
     global _SPEED_OVERRIDE
-    if value:
-        _SPEED_OVERRIDE = float(value)
-    else:
-        _SPEED_OVERRIDE = None
+    _SPEED_OVERRIDE = float(value) if value else None
 
 
 def get_speed_override() -> float | None:
@@ -89,10 +86,7 @@ def format_eta_line(seconds: float, pending: int) -> str:
 
     行首固定是 ETA <秒>s，GUI 依赖它刷新课程列表里该门课的剩余时间。
     """
-    return (
-        f"ETA {int(round(seconds))}s 剩余约 {format_duration(seconds)}"
-        f"（{pending} 个视频待刷）"
-    )
+    return f"ETA {int(round(seconds))}s 剩余约 {format_duration(seconds)}（{pending} 个视频待刷）"
 
 
 def course_remaining_plan(
@@ -142,9 +136,7 @@ def estimate_course_remaining_seconds(
     墙钟时间 = 累计秒 / 倍速，再叠加随机暂停的期望开销与每视频固定开销。
     """
     sp = speed or 1.5
-    need_total, pending = course_remaining_plan(
-        ctx, end_threshold=end_threshold, done_ids=done_ids
-    )
+    need_total, pending = course_remaining_plan(ctx, end_threshold=end_threshold, done_ids=done_ids)
     # 随机暂停的期望开销：每秒触发概率 × 暂停时长
     pause_factor = 1.0 + max(0.0, pause_chance * pause_seconds)
     wall = need_total / max(sp, 0.1) * pause_factor
@@ -269,16 +261,12 @@ class ZhidaoVideoPlayer:
                                 # 连续多个视频都触发验证码 = 会话级风控，
                                 # 继续逐个重试只会加重标记、且一个都刷不成。
                                 tree_print(
-                                    msg_error(
-                                        f"!! 连续 {consecutive_captcha_failures} 个视频需要验证码，已停止本课程"
-                                    ),
+                                    msg_error(f"!! 连续 {consecutive_captcha_failures} 个视频需要验证码，已停止本课程"),
                                     depth=3,
                                     enabled=tv,
                                 )
                                 tree_print(
-                                    msg_info(
-                                        "   请在浏览器打开该课程页面，手动完成一次验证码后重新运行"
-                                    ),
+                                    msg_info("   请在浏览器打开该课程页面，手动完成一次验证码后重新运行"),
                                     depth=3,
                                     enabled=tv,
                                 )
@@ -331,9 +319,7 @@ class ZhidaoVideoPlayer:
                     if played:
                         # 回传课程最新剩余量：GUI 据此校准本地的预计时间，
                         # 本地推算只在两次校准之间做平滑递减。
-                        vsec, pend = course_remaining_plan(
-                            ctx, self.end_threshold, done_video_ids
-                        )
+                        vsec, pend = course_remaining_plan(ctx, self.end_threshold, done_video_ids)
                         # 先清掉进度行：_print_with_progress 会在消息后重打进度行，
                         # 那条重打的"playing ..."会被界面当成"还在播"，把状态拉回去
                         self._clear_progress()
@@ -405,15 +391,11 @@ class ZhidaoVideoPlayer:
             f"response={str(exc.response)[:160]}"
         )
 
-        from zhs.captcha.service import CaptchaTrigger
-
         try:
             # 滑块优先：纯 OpenCV 求解，实测通过率 ~100% 且仅需 1.6 秒；
             # 点选依赖视觉模型定位字符，实测通过率仅 ~40%、耗时 28 秒。
             # 视频页原生验证码是点选（不是滑块），必须先试点选
-            solution = self._session.captcha.solve_any(
-                "https://studyvideoh5.zhihuishu.com/stuStudy", prefer="click"
-            )
+            solution = self._session.captcha.solve_any("https://studyvideoh5.zhihuishu.com/stuStudy", prefer="click")
         except Exception as err:
             logger.warning(f"验证码求解异常: {err}")
             return False
@@ -438,7 +420,7 @@ class ZhidaoVideoPlayer:
             logger.warning("validateSlideToken 未通过，按原逻辑停止")
         return passed
 
-    def play_video(self, rac_id: str, video_id: int, ctx: "ZhidaoContext") -> None:
+    def play_video(self, rac_id: str, video_id: int, ctx: "ZhidaoContext") -> bool:
         """播放单个视频
 
         播放位置（learnTimeSec）与累计学习时长（studyTotalTime）是两条独立的量：
