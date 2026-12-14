@@ -1,0 +1,30 @@
+tags: [登录]
+summary: 获取登录二维码
+operationId: getLoginQrImg
+x-zhs-service: user
+x-zhs-status: confirmed
+x-zhs-evidence:
+  capturedAt: 2026-11-25
+x-zhs-notes: |
+  代码：`src/zhs/login.py:56`。2026-11-25 由旧地址 `passport.zhihuishu.com/qrCodeLogin/getLoginQrImg`
+  迁移而来；旧接口仍可用，两者响应结构一致。
+
+  - `img`：base64 PNG（约 2KB，无 `data:` 前缀），直接解码即可展示
+  - `qrToken`：32 位十六进制，用于 `getLoginQrInfo` 轮询
+
+  请求无需登录态、无业务参数；`Referer: https://login.zhihuishu.com/`。
+responses:
+  '200':
+    description: 二维码
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [img, qrToken]
+          properties:
+            img:
+              type: string
+              description: base64 编码的 PNG 图片
+            qrToken:
+              type: string
+              description: 轮询令牌
