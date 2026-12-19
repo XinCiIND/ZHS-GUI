@@ -57,7 +57,7 @@ class TestScanExams:
         """扫描未完成 + 已完成考试"""
         session = _make_mock_session()
         uncompleted = [_make_exam_dict("e1", state=1, remain=1)]
-        completed = [_make_exam_dict("e2", state=1, remain=0, score="80")]
+        completed = [_make_exam_dict("e2", state=4, remain=0, score="80")]
 
         def exam_list_side_effect(course_id: int, recruit_id: str, flag: int) -> list[dict[str, object]]:
             if flag == 1:
@@ -150,3 +150,33 @@ class TestFilterPending:
         assert pending[0].id == "e1"
         assert pending[1].id == "e2"
         assert pending[2].id == "e3"
+
+
+class TestScanTolerance:
+    """扫描容错回归测试（2026-12-19 实测修复）"""
+
+    def test_scan_dedupes_and_classifies_by_state(self) -> None:
+        """两次调用返回同一批考试时按 id 去重，并按考试自身状态归类"""
+        session = _make_mock_session()
+        items = [_make_exam_dict("e1", state=1, remain=1), _make_exam_dict("e2", state=4, remain=0)]
+        session.exam_list.side_effect = lambda cid, rid, flag: list(items)
+
+        scanner = ExamScanner(session, _make_config())
+        result = scanner.scan_exams(recruit_id="10002", course_id=654321)
+
+        assert len(result.all) == 2
+        assert [e.id for e in result.uncompleted] == ["e1"]
+        assert [e.id for e in result.completed] == ["e2"]
+
+    def test_scan_keeps_exam_with_null_limit_time(self) -> None:
+        """limitTime=null 的考试不能被丢弃"""
+        session = _make_mock_session()
+        item = _make_exam_dict("e1", state=1, remain=1)
+        item["limitTime"] = None
+        session.exam_list.side_effect = lambda cid, rid, flag: [item] if flag == 1 else []
+
+        scanner = ExamScanner(session, _make_config())
+        result = scanner.scan_exams(recruit_id="10002", course_id=654321)
+
+        assert len(result.uncompleted) == 1
+        assert result.uncompleted[0].limit_time is None

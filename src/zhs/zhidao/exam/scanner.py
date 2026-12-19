@@ -47,13 +47,29 @@ class ExamScanner:
             ExamListResult（含 uncompleted 和 completed 两个列表）
         """
         self._ensure_sso()
-        uncompleted = self._get_student_final_exam(recruit_id, course_id, flag=1)
-        completed = self._get_student_final_exam(recruit_id, course_id, flag=0)
+        raw_items = self._get_student_final_exam(recruit_id, course_id, flag=1)
+        raw_items += self._get_student_final_exam(recruit_id, course_id, flag=0)
 
-        logger.info(
-            f"课程 {course_id}: 扫描到 {len(uncompleted)} 个未完成考试, "
-            f"{len(completed)} 个已完成考试, 共 {len(uncompleted) + len(completed)} 个"
-        )
+        # 平台的 flag 过滤并不可靠（实测两次调用会返回同一批考试），因此按每条
+        # 考试自身的 state / submitTime 归类，并按 id 去重。
+        seen: dict[str, ExamInfo] = {}
+        for exam in raw_items:
+            if exam.id and exam.id not in seen:
+                seen[exam.id] = exam
+        items = list(seen.values())
+
+        for exam in items:
+            logger.info(
+                f"考试项: {exam.exam_name} state={exam.state} progressType={exam.progress_type} "
+                f"已开考={exam.is_started} 已交卷={exam.is_submitted} "
+                f"studentStart={exam.student_start_time} studentEnd={exam.student_end_time} "
+                f"时限={exam.limit_time} 题数={exam.problem_num}"
+            )
+
+        uncompleted = [e for e in items if not e.is_submitted]
+        completed = [e for e in items if e.is_submitted]
+
+        logger.info(f"课程 {course_id}: 共 {len(items)} 个考试, {len(uncompleted)} 个未交卷, {len(completed)} 个已交卷")
 
         return ExamListResult(
             uncompleted=uncompleted,

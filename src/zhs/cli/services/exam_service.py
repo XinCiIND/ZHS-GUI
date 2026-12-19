@@ -253,15 +253,21 @@ def run_zhidao_exam(
 
     scanner = ExamScanner(session, config)
     result = scanner.scan_exams(recruit_id, course_id)
-    print(f"\n{msg_info('需要手动开启考试')}")
-    print(f"{course_tag('zhidao')} 课程考试: 发现 {len(result.uncompleted)} 个")
+    print(
+        f"{course_tag('zhidao')} 课程考试: 发现 {len(result.uncompleted)} 个未交卷（已交卷 {len(result.completed)} 个）"
+    )
     if result.pending:
+        not_started = [e for e in result.pending if not e.is_started]
+        if not_started:
+            names = "、".join(e.exam_name for e in not_started)
+            print(f"{msg_info('需要手动开启考试: ' + names)}")
         print(f"  {msg_warn('待处理考试')}:")
         for exam in result.pending:
             status_tag = "进行中" if exam.is_in_progress else "未开考"
+            limit = f"{exam.limit_time}分钟" if exam.limit_time is not None else "不限时"
             print(
                 f"    - {exam.exam_name} [{status_tag}] (examId={exam.exam_id}, "
-                f"时限={exam.limit_time}分钟, 剩余次数={exam.fa_student_exam_remain_count}, "
+                f"时限={limit}, 剩余次数={exam.fa_student_exam_remain_count}, "
                 f"题目数={exam.problem_num})"
             )
 
