@@ -27,10 +27,9 @@ def setup_logger(config: AppConfig, debug: bool, console_log: bool) -> None:
     """配置日志"""
     log_level = "DEBUG" if debug else config.display.log_level
     logger.remove()
-    from zhs.utils.path import get_data_dir
+    from zhs.utils.path import get_logs_dir
 
-    log_dir = get_data_dir() / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = get_logs_dir()
     log_file_pattern = str(log_dir / "zhs_{time:YYYY-MM-DD}.log")
     logger.add(
         log_file_pattern,
@@ -189,9 +188,9 @@ def try_restore_cookies(session: ZhsSession, config: AppConfig) -> bool:
         return False
 
     from zhs.utils.cookie import list_to_cookies, read_cookies_file
-    from zhs.utils.path import get_data_dir
+    from zhs.utils.path import get_cookies_path
 
-    raw = read_cookies_file(get_data_dir() / "cookies.json")
+    raw = read_cookies_file(get_cookies_path())
     if raw is None:
         return False
 
@@ -239,9 +238,9 @@ def save_login_cookies(config: AppConfig, cookies: httpx.Cookies | None) -> None
         return
 
     from zhs.utils.cookie import cookies_to_list
-    from zhs.utils.path import get_data_dir
+    from zhs.utils.path import get_cookies_path
 
-    cookies_path = get_data_dir() / "cookies.json"
+    cookies_path = get_cookies_path()
     with open(cookies_path, "w", encoding="utf-8") as f:
         json.dump(cookies_to_list(cookies), f, indent=2, ensure_ascii=False)
     logger.info(f"Cookie 已保存到 {cookies_path}")

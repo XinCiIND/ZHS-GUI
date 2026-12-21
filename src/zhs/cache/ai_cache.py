@@ -15,9 +15,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from zhs.utils.path import get_data_dir
+from zhs.cache.layout import CourseCacheLayout
+from zhs.utils.path import get_cache_dir
 
 
 def _now_str() -> str:
@@ -33,20 +35,29 @@ class AiExamCache:
     """
 
     def __init__(self, cache_dir: Any | None = None) -> None:
-        self._cache_dir = cache_dir or get_data_dir() / "cache"
+        self._cache_dir = cache_dir or get_cache_dir()
         self._cache_dir.mkdir(parents=True, exist_ok=True)
-        self._db_path = self._cache_dir / "questions_bank.db"
-        self._init_db()
+        self._layout = CourseCacheLayout(self._cache_dir)
+        # 已建表的库（按课程分库，首次使用时建表）
+        self._ready: set[Path] = set()
 
-    def _get_conn(self) -> sqlite3.Connection:
+    def _db_for(self, course_id: int | str, course_name: str = "") -> Path:
+        """课程对应的数据库文件（按课程名分目录），首次使用时建表"""
+        db_path = self._layout.db_path(course_id, course_name)
+        if db_path not in self._ready:
+            self._ensure_schema(db_path)
+            self._ready.add(db_path)
+        return db_path
+
+    def _get_conn(self, db_path: Path) -> sqlite3.Connection:
         """获取数据库连接（每次创建，避免线程安全问题）"""
-        conn = sqlite3.connect(str(self._db_path))
+        conn = sqlite3.connect(str(db_path))
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _init_db(self) -> None:
+    def _ensure_schema(self, db_path: Path) -> None:
         """初始化数据库表与索引"""
-        with self._get_conn() as conn:
+        with self._get_conn(db_path) as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS ai_questions (
@@ -86,7 +97,7 @@ class AiExamCache:
 
     def get(self, course_id: int | str, exam_id: int | str, question_id: int) -> dict[str, Any] | None:
         """获取缓存条目（单 exam 查询）"""
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             row = conn.execute(
                 "SELECT * FROM ai_questions WHERE course_id=? AND exam_id=? AND question_id=?",
                 (course_id, str(exam_id), str(question_id)),
@@ -101,7 +112,7 @@ class AiExamCache:
         返回 {question_id_str: entry_dict, ...}
         """
         result: dict[str, dict[str, Any]] = {}
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             rows = conn.execute("SELECT * FROM ai_questions WHERE course_id=?", (course_id,)).fetchall()
             for row in rows:
                 qid = row["question_id"]
@@ -111,7 +122,7 @@ class AiExamCache:
     def load_exam(self, course_id: int | str, exam_id: int | str) -> dict[str, dict[str, Any]]:
         """加载单个 exam 的缓存（兼容旧接口 _load_exam）"""
         result: dict[str, dict[str, Any]] = {}
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             rows = conn.execute(
                 "SELECT * FROM ai_questions WHERE course_id=? AND exam_id=?",
                 (course_id, str(exam_id)),
@@ -139,7 +150,8 @@ class AiExamCache:
         question_dict = json.dumps(entry.get("questionDict", {}), ensure_ascii=False)
         qid_str = str(question_id)
         exam_str = str(exam_id)
-        with self._get_conn() as conn:
+        self._layout.dir_for(course_id, course_name)
+        with self._get_conn(self._db_for(course_id, course_name)) as conn:
             existing = conn.execute(
                 "SELECT id FROM ai_questions WHERE course_id=? AND exam_id=? AND question_id=?",
                 (course_id, exam_str, qid_str),
@@ -175,7 +187,7 @@ class AiExamCache:
         """
         if not question:
             return None
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             row = conn.execute(
                 """SELECT * FROM ai_questions
                    WHERE course_id=? AND question=? AND question!=''
@@ -193,7 +205,7 @@ class AiExamCache:
         """导出课程数据为 JSON dict"""
         exams_map: dict[str, list[dict[str, Any]]] = {}
         course_name = ""
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             rows = conn.execute(
                 "SELECT * FROM ai_questions WHERE course_id=? ORDER BY exam_id, id",
                 (course_id,),

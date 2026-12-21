@@ -19,7 +19,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from zhs.utils.path import get_data_dir
+from zhs.cache.layout import CourseCacheLayout
+from zhs.utils.path import get_cache_dir
 from zhs.zhidao.homework.models import HomeworkCacheEntry, HomeworkCacheOption, WrongOption
 
 
@@ -39,20 +40,29 @@ class ZhidaoHomeworkCache:
     """知到作业答案本地缓存（SQLite）"""
 
     def __init__(self, cache_dir: Path | None = None) -> None:
-        self._cache_dir = cache_dir or get_data_dir() / "cache"
+        self._cache_dir = cache_dir or get_cache_dir()
         self._cache_dir.mkdir(parents=True, exist_ok=True)
-        self._db_path = self._cache_dir / "questions_bank.db"
-        self._init_db()
+        self._layout = CourseCacheLayout(self._cache_dir)
+        # 已建表的库（按课程分库，首次使用时建表）
+        self._ready: set[Path] = set()
 
-    def _get_conn(self) -> sqlite3.Connection:
+    def _db_for(self, course_id: int | str, course_name: str = "") -> Path:
+        """课程对应的数据库文件（按课程名分目录），首次使用时建表"""
+        db_path = self._layout.db_path(course_id, course_name)
+        if db_path not in self._ready:
+            self._ensure_schema(db_path)
+            self._ready.add(db_path)
+        return db_path
+
+    def _get_conn(self, db_path: Path) -> sqlite3.Connection:
         """获取数据库连接（每次创建，避免线程安全问题）"""
-        conn = sqlite3.connect(str(self._db_path))
+        conn = sqlite3.connect(str(db_path))
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _init_db(self) -> None:
+    def _ensure_schema(self, db_path: Path) -> None:
         """初始化数据库表与索引"""
-        with self._get_conn() as conn:
+        with self._get_conn(db_path) as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS zhidao_questions (
@@ -135,7 +145,7 @@ class ZhidaoHomeworkCache:
         key 是纯数字 → WHERE question_id = ?
         否则          → WHERE eid = ?
         """
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             if question_key.isdigit():
                 row = conn.execute(
                     "SELECT * FROM zhidao_questions WHERE course_id=? AND exam_id=? AND question_id=?",
@@ -179,7 +189,8 @@ class ZhidaoHomeworkCache:
         """
         opt_hash = _compute_option_ids_hash(options)
         options_json = json.dumps([{"id": o.id, "content": o.content} for o in options])
-        with self._get_conn() as conn:
+        self._layout.dir_for(course_id, course_name)
+        with self._get_conn(self._db_for(course_id, course_name)) as conn:
             existing = conn.execute(
                 "SELECT id FROM zhidao_questions WHERE course_id=? AND exam_id=? AND eid=?",
                 (course_id, exam_id, eid),
@@ -220,7 +231,7 @@ class ZhidaoHomeworkCache:
         opt_hash = _compute_option_ids_hash(options)
         options_json = json.dumps([{"id": o.id, "content": o.content} for o in options])
         now = _now_str()
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             # 1. 已有 question_id 记录 → UPDATE
             existing = conn.execute(
                 "SELECT id FROM zhidao_questions WHERE course_id=? AND exam_id=? AND question_id=?",
@@ -342,7 +353,8 @@ class ZhidaoHomeworkCache:
         首次做对（无 wrong_options）→ 不清除，保证性能。
         """
         now = _now_str()
-        with self._get_conn() as conn:
+        self._layout.dir_for(course_id, course_name)
+        with self._get_conn(self._db_for(course_id, course_name)) as conn:
             row = self._find_row(conn, course_id, exam_id, question_key)
             if row is None:
                 # 记录不存在 → INSERT 最小记录（按 key 类型选列）
@@ -391,7 +403,8 @@ class ZhidaoHomeworkCache:
         if not answer:
             return
         now = _now_str()
-        with self._get_conn() as conn:
+        self._layout.dir_for(course_id, course_name)
+        with self._get_conn(self._db_for(course_id, course_name)) as conn:
             row = self._find_row(conn, course_id, exam_id, question_key)
             if row is None:
                 key_field = "eid" if not question_key.isdigit() else "question_id"
@@ -427,7 +440,7 @@ class ZhidaoHomeworkCache:
     ) -> None:
         """保存 AI 解析内容"""
         now = _now_str()
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             row = self._find_row(conn, course_id, exam_id, question_key)
             if row is None:
                 key_field = "question_id" if question_key.isdigit() else "eid"
@@ -450,7 +463,7 @@ class ZhidaoHomeworkCache:
     def find_key_by_options(self, course_id: int, exam_id: str, option_ids: list[int]) -> str | None:
         """通过选项 ID 集合查找 question key（当前 exam）"""
         opt_hash = ",".join(str(i) for i in sorted(option_ids))
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             row = conn.execute(
                 """SELECT question_id, eid FROM zhidao_questions
                    WHERE course_id=? AND exam_id=? AND option_ids_hash=?
@@ -465,7 +478,7 @@ class ZhidaoHomeworkCache:
         """通过题目纯文本内容查找 question key（当前 exam）"""
         if not content:
             return None
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             row = conn.execute(
                 """SELECT question_id, eid FROM zhidao_questions
                    WHERE course_id=? AND exam_id=? AND content=? AND content!=''
@@ -492,7 +505,7 @@ class ZhidaoHomeworkCache:
 
         只返回有答案的题目（correct_options 非空 或 ai_analysis 非空）。
         """
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             # 1. 选项匹配
             if option_ids:
                 opt_hash = ",".join(str(i) for i in sorted(option_ids))
@@ -521,7 +534,7 @@ class ZhidaoHomeworkCache:
     def load_all_for_course(self, course_id: int) -> dict[str, HomeworkCacheEntry]:
         """加载课程下所有 exam 的缓存（合并，兼容旧接口）"""
         result: dict[str, HomeworkCacheEntry] = {}
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             rows = conn.execute("SELECT * FROM zhidao_questions WHERE course_id=?", (course_id,)).fetchall()
             for row in rows:
                 key = row["question_id"] or row["eid"]
@@ -539,7 +552,7 @@ class ZhidaoHomeworkCache:
         """
         exams_map: dict[str, list[dict[str, Any]]] = {}
         course_name = ""
-        with self._get_conn() as conn:
+        with self._get_conn(self._db_for(course_id)) as conn:
             rows = conn.execute(
                 "SELECT * FROM zhidao_questions WHERE course_id=? ORDER BY exam_id, id",
                 (course_id,),
@@ -630,7 +643,8 @@ class ZhidaoHomeworkCache:
            c. 若不存在 → UPDATE qid 行直接设 eid
         """
         now = _now_str()
-        with self._get_conn() as conn:
+        self._layout.dir_for(course_id)
+        with self._get_conn(self._db_for(course_id)) as conn:
             qid_row = conn.execute(
                 "SELECT * FROM zhidao_questions WHERE course_id=? AND exam_id=? AND question_id=?",
                 (course_id, exam_id, question_id),

@@ -14,7 +14,7 @@ from pathlib import Path
 from loguru import logger
 
 from zhs.config import AppConfig
-from zhs.utils.path import get_data_dir
+from zhs.utils.path import get_logs_dir
 
 _SENSITIVE_PATTERNS: tuple[re.Pattern[str], ...] = (
     # CASLOGC=<value>
@@ -74,7 +74,7 @@ def setup_logging(config: AppConfig, log_dir: Path | None = None) -> None:
 
     Args:
         config: 应用配置
-        log_dir: 日志文件目录，默认为 .zhs/logs/
+        log_dir: 日志文件目录，默认为 <程序根>/data/logs/
     """
     global _initialized  # noqa: PLW0603
     if _initialized:
@@ -113,6 +113,4 @@ def setup_logging(config: AppConfig, log_dir: Path | None = None) -> None:
 
 def get_log_dir() -> Path:
     """返回日志文件目录路径（<data_dir>/logs/），自动创建"""
-    log_dir = get_data_dir() / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    return log_dir
+    return get_logs_dir()

@@ -32,8 +32,9 @@ from zhs.zhidao.exam.models import ExamInfo
 from zhs.zhidao.homework.models import (
     HomeworkDetail,
     HomeworkQuestion,
+    HomeworkQuestionType,
 )
-from zhs.zhidao.homework.worker import HomeworkWorker
+from zhs.zhidao.homework.worker import AnswerOutcome, HomeworkWorker
 
 if TYPE_CHECKING:
     from zhs.cache.zhidao_cache import ZhidaoHomeworkCache as HomeworkCache
@@ -126,7 +127,8 @@ class ExamWorker(HomeworkWorker):
             self._reporter.progress(f"  {bar_str} [{styled(qt_name, _C.CYAN)}] {question_text}... ")
 
             # 生成答案
-            answer, source = self._generate_answer_with_source(question, exam)  # type: ignore[arg-type]
+            outcome = self._resolve_answer(question, exam)  # type: ignore[arg-type]
+            answer, source = outcome.answer, outcome.source
             if answer is None:
                 self._reporter.wipe_line()
                 self._reporter.print(
@@ -143,13 +145,18 @@ class ExamWorker(HomeworkWorker):
             self._reporter.print(
                 f"  {progress_bar(i, len(questions), width=30)} [{styled(qt_name, _C.CYAN)}] {question_text}"
             )
-            self._reporter.print(f"    来源: {source_styled}, 答案: {styled(answer_display, _C.BRIGHT_CYAN)}")
+            cache_tag = "命中" if outcome.cache_hit else "未命中"
+            self._reporter.print(
+                f"    题库缓存: {styled(cache_tag, _C.GREEN if outcome.cache_hit else _C.DIM)}, "
+                f"来源: {source_styled}, 答案: {styled(answer_display, _C.BRIGHT_CYAN)}"
+            )
 
             # 保存答案
             try:
                 self._save_answer(question, answer, exam, recruit_id, school_id, stu_exam_id)
                 answer_count += 1
                 self._reporter.print(f"    {msg_done('已保存')}")
+                self._record_answer_to_bank(question, exam, outcome)
                 logger.debug(f"第 {i} 题答案已保存: {answer}")
             except Exception as e:
                 self._reporter.print(f"    {msg_error(f'保存失败: {e}')}")
@@ -260,6 +267,41 @@ class ExamWorker(HomeworkWorker):
             )
             self._session.exam_sso_login()
             self._session.exam_save_answer(answer_item, recruit_id)
+
+    def _record_answer_to_bank(self, question: HomeworkQuestion, exam: ExamInfo, outcome: AnswerOutcome) -> None:
+        """把模型给出的答案录入本地题库缓存
+
+        考试流程没有逐题对错校验（提交后也拿不到对错），题库缓存是下次复用的唯一来源，
+        因此模型答完立即录入，并在日志里明确告知。
+        """
+        if not outcome.from_llm or outcome.answer is None or not outcome.question_key:
+            return
+        if question.question_type == HomeworkQuestionType.FILL:
+            return  # 缓存的 correct_options 只存选项 ID，填空题暂不录入
+        option_ids: list[int] = []
+        raw = outcome.answer
+        if isinstance(raw, int):
+            option_ids = [raw]
+        else:
+            for part in str(raw).split(","):
+                part = part.strip()
+                if part.isdigit():
+                    option_ids.append(int(part))
+        if not option_ids:
+            return
+        try:
+            self._cache.mark_correct(
+                exam.course_id,
+                exam.exam_id,
+                outcome.question_key,
+                option_ids,
+                course_name=exam.course_name,
+            )
+        except Exception as exc:
+            logger.warning(f"录入题库缓存失败: {exc}")
+            return
+        logger.info(f"考试 {exam.exam_name}: 题目 {outcome.question_key} 模型答案已录入题库缓存: {option_ids}")
+        self._reporter.print(f"    {msg_info('已录入题库缓存')}（下次同题直接命中）")
 
     def _submit_exam(self, exam: ExamInfo, recruit_id: str, answer_count: int) -> None:
         """提交考试（submit）
