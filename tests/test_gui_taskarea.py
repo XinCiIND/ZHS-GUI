@@ -413,6 +413,14 @@ class TestSpeedLiveChange:
         set_speed_override(None)
 
 
+class _FakeEvent:
+    """模拟 Tk 鼠标事件（只需要 x_root / y_root）。"""
+
+    def __init__(self, x_root: int, y_root: int) -> None:
+        self.x_root = x_root
+        self.y_root = y_root
+
+
 class TestAccountSwitchAndOverlay:
     """切号必须清掉上一个账号的课程计划；右下角要有活动提示。"""
 
@@ -440,29 +448,80 @@ class TestAccountSwitchAndOverlay:
         assert app._plan_wall_text(123) != "已完成"
 
     def test_activity_overlay_shows_progress(self, app: Any) -> None:
-        """弹幕面板：标题 + 状态 + 进度条，可手动关闭。"""
-        app._activity.show("正在刷新课程列表 3/8", "操作执行中", pct=37.5)
+        """弹幕面板：标题全大写标签 + 中文状态行 + 进度条，可手动关闭。"""
+        app._activity.show("正在刷新课程列表 3/8", pct=37.5, label="RUNNING")
         app.root.update()
-        assert app._activity.title.cget("text") == "正在刷新课程列表 3/8"
-        assert app._activity.status.cget("text") == "操作执行中"
+        assert app._activity.title.cget("text") == "RUNNING"
+        assert app._activity.status.cget("text") == "正在刷新课程列表 3/8"
         assert app._activity.canvas.winfo_ismapped() == 1
         app._activity.close()
         app.root.update()
         assert app._activity.canvas.winfo_ismapped() == 0
 
+    def test_activity_overlay_title_is_uppercase(self, app: Any) -> None:
+        """浮层标题统一全大写（RUNNING / STOPPING / DONE）。"""
+        app._activity.show("正在执行：刷视频", label="running")
+        app.root.update()
+        assert app._activity.title.cget("text") == "RUNNING"
+        app._activity.show("正在停止任务…", label="STOPPING")
+        app.root.update()
+        assert app._activity.title.cget("text") == "STOPPING"
+        app._activity.done("刷视频 已完成")
+        app.root.update()
+        assert app._activity.title.cget("text") == "DONE"
+
+    def test_activity_overlay_click_title_toggles_collapse(self, app: Any) -> None:
+        """点标题能折叠 / 展开（之前点了没反应）。"""
+        app._activity.show("正在执行：刷视频", label="RUNNING")
+        app.root.update()
+        assert app._activity.status.winfo_ismapped() == 1
+
+        app._activity.toggle_collapse()
+        app.root.update()
+        assert app._activity._collapsed is True
+        assert app._activity.status.winfo_ismapped() == 0
+
+        app._activity.toggle_collapse()
+        app.root.update()
+        assert app._activity._collapsed is False
+        assert app._activity.status.winfo_ismapped() == 1
+
+    def test_activity_overlay_title_click_event_toggles(self, app: Any) -> None:
+        """标题上真的绑了鼠标事件：按下-抬起（未拖动）等于点击。"""
+        app._activity.show("正在执行：刷视频", label="RUNNING")
+        app.root.update()
+        before = app._activity._collapsed
+        app._activity._on_title_press(_FakeEvent(100, 100))
+        app._activity._on_title_release(_FakeEvent(100, 100))
+        app.root.update()
+        assert app._activity._collapsed is not before
+
+    def test_activity_overlay_drag_moves_panel(self, app: Any) -> None:
+        """按住标题拖动可以移动面板位置。"""
+        app._activity.show("正在执行：刷视频", label="RUNNING")
+        app.root.update()
+        start = app._activity._pos
+        app._activity._on_title_press(_FakeEvent(500, 500))
+        app._activity._on_title_motion(_FakeEvent(560, 540))
+        app.root.update()
+        assert app._activity._pos != start
+        assert app._activity._drag_moved is True
+        app._activity._on_title_release(_FakeEvent(560, 540))
+
     def test_activity_overlay_done_shows_completed(self, app: Any) -> None:
-        app._activity.show("正在执行：刷视频", "操作执行中")
+        app._activity.show("正在执行：刷视频", label="RUNNING")
         app.root.update()
         app._activity.done("刷视频 已完成")
         app.root.update()
-        assert "已完成" in app._activity.title.cget("text")
+        assert app._activity.title.cget("text") == "DONE"
+        assert "已完成" in app._activity.status.cget("text")
         assert app._activity.canvas.winfo_ismapped() == 1
 
     def test_activity_overlay_scales_with_window(self, app: Any) -> None:
         """宽度按窗口比例自适应，小窗口与全屏都不突兀。"""
         app.root.geometry("900x680+-32000+-32000")
         app.root.update()
-        app._activity.show("正在执行：刷新课程列表", "操作执行中")
+        app._activity.show("正在执行：刷新课程列表", label="RUNNING")
         app.root.update()
         narrow = int(app._activity.canvas.cget("width"))
         app.root.geometry("1600x900+-32000+-32000")

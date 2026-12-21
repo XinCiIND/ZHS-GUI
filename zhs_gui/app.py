@@ -1019,7 +1019,7 @@ class App:
                     if "已刷新" in msg or "已完成" in msg:
                         self._activity.done(msg)
                     else:
-                        self._activity.show(msg, "操作执行中", pct=pct)
+                        self._activity.show(msg, pct=pct, label="RUNNING")
 
                 elif kind == "course_row":
                     cid, state, video_sec, pending = text
@@ -2774,7 +2774,7 @@ class App:
 
         self.status.config(text=f"{title}：正在准备，请稍候…", foreground=self.theme["accent"])
 
-        self._activity.show(f"正在执行：{title}", "操作执行中")
+        self._activity.show(f"正在执行：{title}", label="RUNNING")
 
         self._append_log(f"--- {title}：已启动 ---")
 
@@ -2912,7 +2912,7 @@ class App:
 
             return
 
-        self._activity.show("正在停止任务…", "操作执行中")
+        self._activity.show("正在停止任务…", label="STOPPING")
 
         self._append_log("正在停止任务…")
 

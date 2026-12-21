@@ -295,8 +295,15 @@ class ActivityOverlay:
             bg=theme["sel_bg"],
             fg=theme["fg"],
             bd=0,
+            cursor="hand2",
         )
         self.title.pack(side="left", anchor="w")
+        # 标题可点可拖：单击折叠/展开，按住拖动整个面板
+        for widget in (self.title, self.header):
+            widget.bind("<ButtonPress-1>", self._on_title_press)
+            widget.bind("<B1-Motion>", self._on_title_motion)
+            widget.bind("<ButtonRelease-1>", self._on_title_release)
+            widget.configure(cursor="hand2")
         self.close_btn = tk.Label(
             self.canvas,
             text="✕",
@@ -336,6 +343,10 @@ class ActivityOverlay:
         self._detail = ""
         self._show_stack = False
         self._last_active = 0.0
+        self._collapsed = False
+        self._drag_start: tuple[int, int, int, int] | None = None
+        self._drag_moved = False
+        self._pos: tuple[int, int] | None = None
         self._layout()
 
     # ---------------- 布局 ----------------
@@ -373,10 +384,14 @@ class ActivityOverlay:
         w = self._width()
         inner = max(120, w - 2 * self.PAD)
         self.detail.config(wraplength=inner)
-        if self._pct is None:
-            self.bar.pack_forget()
-        else:
-            self.bar.pack(side="top", anchor="w", pady=(4, 0))
+        # 统一重排：标题 → 状态 → 进度条 → 调用栈；折叠时只留标题
+        for widget in (self.status, self.bar, self.detail):
+            widget.pack_forget()
+        if not self._collapsed:
+            self.status.pack(side="top", anchor="w", pady=(4, 0))
+            if self._pct is not None:
+                self.bar.pack(side="top", anchor="w", pady=(4, 0))
+            self.detail.pack(side="top", anchor="w", pady=(4, 0))
         try:
             self.content.update_idletasks()
             h = self.content.winfo_reqheight() + 2 * self.PAD
@@ -391,6 +406,64 @@ class ActivityOverlay:
         self.canvas.create_window(self.PAD, self.PAD, window=self.content, anchor="nw")
         # 关闭按钮直接钉在画布右上角，不受内容区宽度影响
         self.canvas.create_window(w - self.PAD, self.PAD - 2, window=self.close_btn, anchor="ne")
+        if self._visible:
+            self._place()
+
+    # ---------------- 标题交互：点击折叠 / 拖动面板 ----------------
+
+    def _place(self) -> None:
+        """把面板放到指定位置；没拖动过时贴右下角。"""
+        w = self.canvas.winfo_width() or self._width()
+        h = self.canvas.winfo_height() or 90
+        rw = self.root.winfo_width()
+        rh = self.root.winfo_height()
+        if self._pos is not None:
+            x, y = self._pos
+        else:
+            x = max(0, rw - w - 12)
+            y = max(0, rh - h - 12)
+        x = max(0, min(x, max(0, rw - w)))
+        y = max(0, min(y, max(0, rh - h)))
+        self._pos = (x, y)
+        self.canvas.place_configure(x=x, y=y, relx=0.0, rely=0.0)
+
+    def _on_title_press(self, event: Any) -> None:
+        """记录拖动起点。"""
+        self._drag_start = (
+            int(event.x_root),
+            int(event.y_root),
+            self.canvas.winfo_x(),
+            self.canvas.winfo_y(),
+        )
+        self._drag_moved = False
+
+    def _on_title_motion(self, event: Any) -> None:
+        """按住标题拖动整个面板。"""
+        if self._drag_start is None:
+            return
+        x0, y0, cx, cy = self._drag_start
+        dx = int(event.x_root) - x0
+        dy = int(event.y_root) - y0
+        if abs(dx) > 3 or abs(dy) > 3:
+            self._drag_moved = True
+        if not self._drag_moved:
+            return
+        self._pos = (cx + dx, cy + dy)
+        self._place()
+
+    def _on_title_release(self, _event: Any) -> None:
+        """没拖动就是点击：折叠 / 展开。"""
+        dragged = self._drag_moved
+        self._drag_start = None
+        self._drag_moved = False
+        if not dragged:
+            self.toggle_collapse()
+
+    def toggle_collapse(self) -> None:
+        """折叠时只留标题行，再点一次展开。"""
+        self._collapsed = not self._collapsed
+        self._layout()
+        self._place()
 
     # ---------------- 显示控制 ----------------
 
@@ -403,19 +476,27 @@ class ActivityOverlay:
     def show(
         self,
         title: str,
-        status: str = "操作执行中",
+        status: str = "",
         pct: float | None = None,
         detail: str = "",
+        label: str = "",
     ) -> None:
-        self.title.config(text=title)
-        self.status.config(text=status)
+        """显示浮层。
+
+        header 标题固定为全大写英文状态标签（RUNNING / STOPPING / DONE），
+        中文详情放在下面的状态行；点标题可折叠/展开，按住标题可拖动面板。
+
+        """
+
+        self.title.config(text=(label or "RUNNING").upper())
+        self.status.config(text=status or title)
         self._pct = pct
         self._show_stack = True
         if detail:
             self._detail = detail
             self.detail.config(text=detail)
         self._layout()
-        self.canvas.place(relx=0.985, rely=0.975, anchor="se")
+        self._place()
         self._visible = True
         self._last_active = time.time()
         self._cancel_hide()
@@ -449,14 +530,15 @@ class ActivityOverlay:
         if self._last_active and time.time() - self._last_active > 6:
             self.close()
 
-    def done(self, title: str = "操作已完成") -> None:
-        self.title.config(text=title)
-        self.status.config(text="")
+    def done(self, title: str = "操作已完成", label: str = "DONE") -> None:
+        self.title.config(text=label.upper())
+        self.status.config(text=title)
         self.detail.config(text="")
+        self._collapsed = False
         self._pct = None
         self._show_stack = False
         self._layout()
-        self.canvas.place(relx=0.985, rely=0.975, anchor="se")
+        self._place()
         self._visible = True
         self._last_active = time.time()
         self._cancel_hide()
