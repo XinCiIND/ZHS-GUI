@@ -50,7 +50,7 @@ class TestBasicGetPut:
         """写入后 SQLite 数据库文件存在"""
         entry = HomeworkCacheEntry(questionType=1, lastUpdated="2026-06-21T12:00:00")
         cache.put(100, "exam1", "eid1", entry)
-        db_path = cache_dir / "questions_bank.db"
+        db_path = cache._db_for(100)
         assert db_path.exists()
 
 

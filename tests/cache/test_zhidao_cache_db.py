@@ -389,7 +389,7 @@ class TestImportBothKeys:
         cache.import_course(export_data)
         import sqlite3
 
-        conn = sqlite3.connect(cache._cache_dir / "questions_bank.db")
+        conn = sqlite3.connect(str(cache._db_for(100)))
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT * FROM zhidao_questions WHERE course_id=? AND exam_id=? AND (eid=? OR question_id=?)",
@@ -571,7 +571,7 @@ class TestReImportEid:
         # 确认 eid 为 NULL
         import sqlite3
 
-        conn = sqlite3.connect(cache._cache_dir / "questions_bank.db")
+        conn = sqlite3.connect(str(cache._db_for(100)))
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT eid FROM zhidao_questions WHERE course_id=? AND question_id=?",

@@ -45,7 +45,7 @@ class TestSetupLogger:
     def test_debug_level_when_debug_true(self, tmp_path: Path) -> None:
         """debug=True 时日志级别为 DEBUG"""
         config = _make_config()
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"):
             setup_logger(config, debug=True, console_log=False)
         # 验证不抛异常即可（loguru 全局状态难以断言）
 
@@ -53,26 +53,26 @@ class TestSetupLogger:
         """debug=False 时使用配置中的日志级别"""
         config = _make_config()
         config.display.log_level = "WARNING"
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"):
             setup_logger(config, debug=False, console_log=False)
 
     def test_creates_log_dir(self, tmp_path: Path) -> None:
         """日志目录不存在时自动创建"""
         config = _make_config()
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"):
             setup_logger(config, debug=False, console_log=False)
         assert (tmp_path / "logs").exists()
 
     def test_console_log_adds_stderr_handler(self, tmp_path: Path) -> None:
         """console_log=True 添加 stderr handler（不抛异常）"""
         config = _make_config()
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"):
             setup_logger(config, debug=False, console_log=True)
 
     def test_debug_implies_console(self, tmp_path: Path) -> None:
         """debug=True 时即使 console_log=False 也添加 stderr handler"""
         config = _make_config()
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"):
             setup_logger(config, debug=True, console_log=False)
 
 
@@ -138,7 +138,7 @@ class TestTryRestoreCookies:
     def test_no_cookies_file_returns_false(self, tmp_path: Path) -> None:
         """cookies.json 不存在返回 False"""
         config = _make_config()
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             assert try_restore_cookies(MagicMock(), config) is False
 
     def test_valid_cookies_returns_true_without_network(self, tmp_path: Path) -> None:
@@ -149,7 +149,7 @@ class TestTryRestoreCookies:
         cookies_path.write_text(json.dumps([{"name": "foo", "value": "bar"}]), encoding="utf-8")
 
         with (
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
             patch("zhs.utils.cookie.list_to_cookies") as mock_list_to_cookies,
             patch("zhs.zhidao.course.ZhidaoCourseManager") as mock_mgr_cls,
         ):
@@ -163,21 +163,21 @@ class TestTryRestoreCookies:
         """空 cookies 列表视为无凭据"""
         config = _make_config()
         (tmp_path / "cookies.json").write_text("[]", encoding="utf-8")
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             assert try_restore_cookies(MagicMock(), config) is False
 
     def test_non_list_json_returns_false(self, tmp_path: Path) -> None:
         """非列表 JSON 视为损坏"""
         config = _make_config()
         (tmp_path / "cookies.json").write_text('{"foo": "bar"}', encoding="utf-8")
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             assert try_restore_cookies(MagicMock(), config) is False
 
     def test_invalid_json_returns_false(self, tmp_path: Path) -> None:
         """cookies.json 损坏返回 False"""
         config = _make_config()
         (tmp_path / "cookies.json").write_text("not-json", encoding="utf-8")
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             assert try_restore_cookies(MagicMock(), config) is False
 
     def test_list_to_cookies_error_returns_false(self, tmp_path: Path) -> None:
@@ -185,7 +185,7 @@ class TestTryRestoreCookies:
         config = _make_config()
         (tmp_path / "cookies.json").write_text('[{"name": "foo"}]', encoding="utf-8")
         with (
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
             patch("zhs.utils.cookie.list_to_cookies", side_effect=KeyError("value")),
         ):
             assert try_restore_cookies(MagicMock(), config) is False
@@ -204,7 +204,7 @@ class TestDoLogin:
         login_mgr.login_with_qr.return_value = login_result
 
         with (
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
             patch("zhs.utils.cookie.cookies_to_list", return_value=[{"name": "foo", "value": "bar"}]),
         ):
             do_login(login_mgr, config, show_in_terminal=False)
@@ -239,7 +239,7 @@ class TestDoLogin:
         login_result.cookies = [{"name": "foo", "value": "bar"}]
         login_mgr.login_with_qr.return_value = login_result
 
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             do_login(login_mgr, config, show_in_terminal=False)
 
         cookies_path = tmp_path / "cookies.json"
@@ -254,7 +254,7 @@ class TestDoLogin:
         login_result.cookies = None
         login_mgr.login_with_qr.return_value = login_result
 
-        with patch("zhs.utils.path.get_data_dir", return_value=tmp_path):
+        with patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"):
             do_login(login_mgr, config, show_in_terminal=False)
 
         cookies_path = tmp_path / "cookies.json"
@@ -465,7 +465,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.ZhsSession"),
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=False),
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -481,7 +481,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=False),
             patch("zhs.cli.bootstrap.verify_session") as mock_verify,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = _make_config()
             load_config_and_session(debug=False, console_log=False, proxy=None)
@@ -496,7 +496,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=True),
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.EXPIRED),
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = _make_config()
             result = load_config_and_session(debug=False, console_log=False, proxy=None)
@@ -514,7 +514,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=True),
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.UNAVAILABLE),
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = _make_config()
             result = load_config_and_session(debug=False, console_log=False, proxy=None)
@@ -533,7 +533,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=True),
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.OK),
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -553,7 +553,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.OK),
             patch("zhs.cli.bootstrap.setup_logger"),
             patch("zhs.cli.bootstrap.parse_proxy") as mock_parse_proxy,
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -570,7 +570,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.OK),
             patch("zhs.cli.bootstrap.setup_logger"),
             patch("zhs.cli.bootstrap.parse_proxy") as mock_parse_proxy,
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -586,7 +586,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=True),
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.OK),
             patch("zhs.cli.bootstrap.setup_logger") as mock_setup,
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_logs_dir", return_value=tmp_path / "logs"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -603,7 +603,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.OK),
             patch("zhs.cli.bootstrap.setup_logger"),
             patch("zhs.cli.bootstrap.check_ai_provider") as mock_check,
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_config = _make_config()
             mock_mgr_cls.return_value.load.return_value = mock_config
@@ -629,7 +629,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.save_login_cookies") as mock_save,
             patch("zhs.login.LoginManager") as mock_login_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = self._auto_login_config()
             mock_login_cls.return_value.login_with_password.return_value = MagicMock(cookies=MagicMock())
@@ -655,7 +655,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.save_login_cookies"),
             patch("zhs.login.LoginManager") as mock_login_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = self._auto_login_config()
             mock_login_cls.return_value.login_with_password.return_value = MagicMock(cookies=None)
@@ -674,7 +674,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.verify_session", return_value=SessionStatus.EXPIRED),
             patch("zhs.login.LoginManager") as mock_login_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = _make_config()
             result = load_config_and_session(debug=False, console_log=False, proxy=None)
@@ -693,7 +693,7 @@ class TestLoadConfigAndSession:
         with (
             patch("zhs.cli.bootstrap.ConfigManager") as mock_mgr_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.side_effect = exc_info.value
             result = load_config_and_session(debug=False, console_log=False, proxy=None)
@@ -711,7 +711,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.try_restore_cookies", return_value=False),
             patch("zhs.login.LoginManager") as mock_login_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = self._auto_login_config()
             mock_login_cls.return_value.login_with_password.side_effect = LoginFailed("账号或密码错误")
@@ -733,7 +733,7 @@ class TestLoadConfigAndSession:
             patch("zhs.cli.bootstrap.save_login_cookies"),
             patch("zhs.login.LoginManager") as mock_login_cls,
             patch("zhs.cli.bootstrap.setup_logger"),
-            patch("zhs.utils.path.get_data_dir", return_value=tmp_path),
+            patch("zhs.utils.path.get_cookies_path", return_value=tmp_path / "cookies.json"),
         ):
             mock_mgr_cls.return_value.load.return_value = self._auto_login_config()
             mock_login_cls.return_value.login_with_password.return_value = MagicMock(cookies=None)

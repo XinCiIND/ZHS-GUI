@@ -57,7 +57,7 @@ class TestBasicGetPut:
     def test_db_file_exists(self, cache: AiExamCache, cache_dir: Path) -> None:
         """写入后 SQLite 数据库文件存在"""
         cache.put(100, "exam1", 123, _make_entry(answer="A"))
-        db_path = cache_dir / "questions_bank.db"
+        db_path = cache._db_for(100)
         assert db_path.exists()
 
     def test_put_preserves_question_dict(self, cache: AiExamCache) -> None:
