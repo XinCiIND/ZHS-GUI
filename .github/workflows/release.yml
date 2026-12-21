@@ -87,6 +87,8 @@ jobs:
           body_path: release-notes.md
 
       - name: Publish to PyPI (Trusted Publishing / OIDC)
+        # 本仓库不发布到 PyPI（包名 zhs 属于上游），需要时在仓库变量里开启
+        if: vars.ENABLE_PYPI_PUBLISH == 'true'
         run: uv publish
 
       # 注意：此处不重新生成 / 回写 CHANGELOG.md。
