@@ -236,7 +236,7 @@ class TestSaveOptionsToCache:
         worker._save_options_to_cache(question, item)
 
         # 直接查 DB 验证 course_name
-        conn = sqlite3.connect(cache._cache_dir / "questions_bank.db")
+        conn = sqlite3.connect(str(cache._db_for(item.course_id)))
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT course_name FROM zhidao_questions WHERE course_id=? AND eid=?",
