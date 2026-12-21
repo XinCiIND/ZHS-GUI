@@ -89,7 +89,7 @@ class HomeworkAnalyzer:
         item: HomeworkItem,
         questions: list[HomeworkQuestion],
         answers: dict[str, HomeworkAnswerInfo],
-    ) -> None:
+    ) -> int:
         """保存对错信息到本地缓存
 
         - 正确的题: mark_correct（记录学生选择的选项）
@@ -105,6 +105,7 @@ class HomeworkAnalyzer:
             questions: 题目列表
             answers: 答案信息字典
         """
+        saved = 0
         for question in questions:
             qid = str(question.id) if question.id is not None else ""
             if not qid:
@@ -136,6 +137,7 @@ class HomeworkAnalyzer:
                         auto_clear_wrong=True,
                     )
                     logger.debug(f"题目 {qid} 正确: 选项 {option_ids}")
+                    saved += 1
 
             elif answer_info.is_wrong:
                 # 错误 → 根据题型存储错误选择方式
@@ -153,6 +155,7 @@ class HomeworkAnalyzer:
                             course_name=item.course_name,
                         )
                         logger.debug(f"题目 {qid} 错误(填空): {wrong_texts}")
+                    saved += 1
                 else:
                     # 选择题/判断题：存完整选项组合
                     option_ids = self._parse_answer_option_ids(answer_info.answer)
@@ -165,6 +168,10 @@ class HomeworkAnalyzer:
                             course_name=item.course_name,
                         )
                         logger.debug(f"题目 {qid} 错误(选择): 组合 {option_ids}")
+                        saved += 1
+
+        logger.info(f"作业 {item.exam_name}: {saved} 题答案已录入题库缓存")
+        return saved
 
     def _save_question_options_to_cache(self, question: HomeworkQuestion, item: HomeworkItem) -> None:
         """保存 lookHomework 返回的题目选项到缓存（id key）"""

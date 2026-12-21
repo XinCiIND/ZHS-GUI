@@ -11,6 +11,7 @@ import contextlib
 import random
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from loguru import logger
@@ -40,6 +41,31 @@ if TYPE_CHECKING:
     from zhs.question_bank.client import QuestionBankClient
 
 _T = TypeVar("_T")
+
+
+@dataclass
+class AnswerOutcome:
+    """单题作答结果
+
+    - answer: 答案（选项 ID / 逗号分隔的选项 ID / 填空文本）
+    - source: 来源标记（缓存正确 / 缓存排除直接 / 缓存排除AI / LLM / 随机 …）
+    - cache_hit: 本地题库缓存里是否已有这道题的答案
+    - bank_hit: 外部题库（enncy.cn）是否命中
+    - question_key: 题库缓存里的题目键
+    """
+
+    answer: int | str | None
+    source: str
+    cache_hit: bool = False
+    bank_hit: bool = False
+    question_key: str = ""
+
+    @property
+    def from_llm(self) -> bool:
+        """答案是否由模型给出（而非缓存命中或随机兜底）"""
+        base = self.source.removesuffix("+题库")
+        return base.startswith("LLM") and not base.endswith("随机")
+
 
 # 作业页来源（易盾取题/校验的 referer，实测可缺省但保持一致更稳妥）
 _HOMEWORK_CAPTCHA_REFERER = "https://onlineexamh5new.zhihuishu.com/stuExamWeb.html"
@@ -169,7 +195,8 @@ class HomeworkWorker:
         correct_count = sum(1 for a in answers.values() if a.is_correct)
         wrong_count = sum(1 for a in answers.values() if a.is_wrong)
         self._reporter.print(f"  正确: {msg_done(str(correct_count))} 题, 错误: {msg_error(str(wrong_count))} 题")
-        self._analyzer.save_to_cache(item, questions, answers)
+        saved = self._analyzer.save_to_cache(item, questions, answers)
+        self._reporter.print("  " + msg_done(f"已录入题库缓存: {saved} 题"))
 
         # 为错题请求 AI 解析并保存到缓存
         self._save_ai_analysis_for_wrong(item, questions, answers, recruit_id)
@@ -232,7 +259,8 @@ class HomeworkWorker:
             self._reporter.progress(f"  {bar_str} [{styled(qt_name, _C.CYAN)}] {question_text}... ")
 
             # 生成答案
-            answer, source = self._generate_answer_with_source(question, item)
+            outcome = self._resolve_answer(question, item)
+            answer, source = outcome.answer, outcome.source
             if answer is None:
                 self._reporter.wipe_line()
                 self._reporter.print(
@@ -249,7 +277,11 @@ class HomeworkWorker:
             self._reporter.print(
                 f"  {progress_bar(i, len(questions), width=30)} [{styled(qt_name, _C.CYAN)}] {question_text}"
             )
-            self._reporter.print(f"    来源: {source_styled}, 答案: {styled(answer_display, _C.BRIGHT_CYAN)}")
+            cache_tag = "命中" if outcome.cache_hit else "未命中"
+            self._reporter.print(
+                f"    题库缓存: {styled(cache_tag, _C.GREEN if outcome.cache_hit else _C.DIM)}, "
+                f"来源: {source_styled}, 答案: {styled(answer_display, _C.BRIGHT_CYAN)}"
+            )
             if source.startswith("LLM失败") and not llm_degraded_notified:
                 llm_degraded_notified = True
                 warn_text = "LLM 调用失败，后续题目将降级为随机答案（正确率会明显下降），请检查 api_key/余额/网络"
@@ -916,19 +948,17 @@ class HomeworkWorker:
         }
         return names.get(qt_id, f"未知({qt_id})")
 
-    def _generate_answer_with_source(
-        self, question: HomeworkQuestion, item: HomeworkItem
-    ) -> tuple[int | str | None, str]:
-        """为单题生成答案，同时返回答案来源
+    def _resolve_answer(self, question: HomeworkQuestion, item: HomeworkItem) -> AnswerOutcome:
+        """为单题生成答案，并返回答案来源与题库命中情况
 
         Returns:
-            (答案, 来源描述)
+            AnswerOutcome（答案 / 来源 / 本地题库缓存是否命中 / 外部题库是否命中）
             来源: "缓存正确" / "缓存排除直接" / "缓存排除AI" / "LLM" / "随机" / "无LLM随机"
         """
         question_key = self._resolve_cache_key(question, item)
         if not question_key:
             logger.warning("题目无 eid 也无 id，无法生成答案")
-            return None, "无ID"
+            return AnswerOutcome(None, "无ID")
 
         course_id = item.course_id
         exam_id = item.exam_id
@@ -943,20 +973,24 @@ class HomeworkWorker:
         if correct:
             logger.debug(f"缓存有正确选项: {correct}")
             qt = question.question_type
-            if qt == HomeworkQuestionType.MULTI:
-                return ",".join(str(o) for o in correct), "缓存正确"
-            return correct[0], "缓存正确"
+            cached_answer: int | str = (
+                ",".join(str(o) for o in correct) if qt == HomeworkQuestionType.MULTI else correct[0]
+            )
+            return AnswerOutcome(cached_answer, "缓存正确", cache_hit=True, question_key=question_key)
 
         # 2. 获取错误选择方式和 AI 分析
         wrong = self._cache.get_wrong_options(course_id, exam_id, question_key)
         entry = self._cache.get(course_id, exam_id, question_key)
         ai_analysis = entry.ai_analysis if entry else None
+        # 本地题库缓存命中：缓存里已经有这道题的答案信息
+        cache_hit = bool(wrong) or bool(ai_analysis) or bool(entry and entry.correct_options)
 
         # 题库参考预查询（仅当题库可用时，后续注入 LLM extra）
         bank_hint = ""
         if self._question_bank is not None:
             choices = [{"id": o.id, "content": o.content} for o in question.question_options]
             bank_hint = self._query_question_bank(question, choices)
+        bank_hit = bool(bank_hint)
 
         logger.debug(
             f"缓存错误选择方式: {wrong}, "
@@ -974,7 +1008,9 @@ class HomeworkWorker:
             available = [opt.id for opt in options if opt.id not in wrong_ids]
             logger.debug(f"题型={qt} 缓存排除: 总选项={len(options)}, 错误ID={wrong_ids}, 可用={available}")
             if len(available) == 1:
-                return available[0], "缓存排除直接"
+                return AnswerOutcome(
+                    available[0], "缓存排除直接", cache_hit=True, bank_hit=bank_hit, question_key=question_key
+                )
 
         # 其他情况：调用 AI，传递错误选项和 AI 分析
         logger.debug(f"调用 LLM: wrong={wrong}, ai_analysis={ai_analysis[:50] if ai_analysis else None}")
@@ -985,20 +1021,57 @@ class HomeworkWorker:
             bank_suffix = "+题库" if bank_hint else ""
             if self._llm is None:
                 logger.debug(f"无 LLM，随机答案: {answer}")
-                return answer, f"无LLM随机{bank_suffix}"
+                return AnswerOutcome(
+                    answer,
+                    f"无LLM随机{bank_suffix}",
+                    cache_hit=cache_hit,
+                    bank_hit=bank_hit,
+                    question_key=question_key,
+                )
             if self._llm_degraded == "failed":
                 logger.error(f"LLM 调用失败，本题降级为随机答案: {answer}")
-                return answer, f"LLM失败随机{bank_suffix}"
+                return AnswerOutcome(
+                    answer,
+                    f"LLM失败随机{bank_suffix}",
+                    cache_hit=cache_hit,
+                    bank_hit=bank_hit,
+                    question_key=question_key,
+                )
             if self._llm_degraded == "exhausted":
                 logger.warning(f"LLM 重试耗尽（始终命中错误选项），本题降级为随机答案: {answer}")
-                return answer, f"LLM重试耗尽随机{bank_suffix}"
+                return AnswerOutcome(
+                    answer,
+                    f"LLM重试耗尽随机{bank_suffix}",
+                    cache_hit=cache_hit,
+                    bank_hit=bank_hit,
+                    question_key=question_key,
+                )
             logger.debug(f"LLM 返回答案: {answer}")
             if wrong:
-                return answer, f"缓存排除AI{bank_suffix}"
-            return answer, f"LLM{bank_suffix}"
+                return AnswerOutcome(
+                    answer,
+                    f"缓存排除AI{bank_suffix}",
+                    cache_hit=cache_hit,
+                    bank_hit=bank_hit,
+                    question_key=question_key,
+                )
+            return AnswerOutcome(
+                answer,
+                f"LLM{bank_suffix}",
+                cache_hit=cache_hit,
+                bank_hit=bank_hit,
+                question_key=question_key,
+            )
 
         logger.warning(f"无法生成答案: question_key={question_key}, 题型={qt}")
-        return None, "无法生成"
+        return AnswerOutcome(None, "无法生成", cache_hit=cache_hit, bank_hit=bank_hit, question_key=question_key)
+
+    def _generate_answer_with_source(
+        self, question: HomeworkQuestion, item: HomeworkItem
+    ) -> tuple[int | str | None, str]:
+        """为单题生成答案，同时返回答案来源（兼容旧调用方）"""
+        outcome = self._resolve_answer(question, item)
+        return outcome.answer, outcome.source
 
     def _format_answer_display(self, answer: int | str, question: HomeworkQuestion) -> str:
         """格式化答案显示，将选项 ID 转换为选项内容"""

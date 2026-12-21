@@ -97,14 +97,16 @@ def main(
 
 @app.command()
 def init() -> None:
-    """初始化 .zhs/ 目录及默认配置"""
-    from zhs.utils.path import get_data_dir
+    """初始化 data/ 目录结构及默认配置"""
+    from zhs.utils.path import get_cache_dir, get_data_dir, get_logs_dir, get_private_dir
 
     data_dir = get_data_dir()
     config_mgr = ConfigManager()
 
-    # 创建目录结构
-    (data_dir / "cache").mkdir(parents=True, exist_ok=True)
+    # 创建目录结构（私有数据 / 日志 / 题库缓存）
+    get_cache_dir()
+    get_logs_dir()
+    get_private_dir()
     (data_dir / "logs").mkdir(parents=True, exist_ok=True)
 
     # 保存默认配置
@@ -151,9 +153,9 @@ def login(
     if image_path:
         config.qr.image_path = image_path
     if method == "qr" and not config.qr.image_path:
-        from zhs.utils.path import get_data_dir
+        from zhs.utils.path import get_qrcode_path
 
-        config.qr.image_path = str(get_data_dir() / "qrcode.png")
+        config.qr.image_path = str(get_qrcode_path())
     if proxy:
         _parse_proxy(config, proxy)
 

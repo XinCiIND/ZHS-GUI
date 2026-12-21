@@ -7,8 +7,8 @@
 name = "zhs"
 authors = [{name="pjm314159"}]
 license = "GPL-3.0-only"
-version = "0.2.0"
-description = "智慧树刷课脚本"
+version = "2.0.0"
+description = "知到刷课核心库（配套桌面 GUI「知到刷课助手」）"
 readme = "README.md"
 # 上界与 CI 矩阵一致：新版 Python 上 lxml 等二进制依赖尚无预编译轮子，放开会退回源码编译
 requires-python = ">=3.13,<3.15"
@@ -105,8 +105,8 @@ module = "tests.*"
 disallow_untyped_defs = false  # 测试代码允许省略返回类型
 
 [[tool.mypy.overrides]]
-# 仓库根目录的桌面 GUI 脚本是独立应用：不属于 zhs 库、不进 wheel，
+# 桌面 GUI（zhs_gui 包）是独立应用：不属于 zhs 库、不进 wheel，
 # 严格类型检查不覆盖它，避免把 tkinter 动态代码拖进库级检查。
-module = "zhs_gui"
+module = ["zhs_gui", "zhs_gui.*"]
 follow_imports = "skip"
 ignore_errors = true
