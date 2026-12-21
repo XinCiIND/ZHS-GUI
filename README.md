@@ -72,11 +72,11 @@
 ![任务进度区](docs/images/04-task-area.png)
 
 
-### 状态栏
+### 弹窗
 
-右上角实时反馈登录态与任务状态。
+独立的验证码设置窗口：fp 说明、采集与保存都在弹窗里完成，不打断主界面。
 
-![状态栏](docs/images/05-status-bar.png)
+![验证码设置弹窗](docs/images/05-popup-captcha.png)
 
 > 界面截图为示例数据。
 ---
