@@ -35,7 +35,7 @@
 
 ---
 
-<a name="features"></a>
+<a id="features"></a>
 
 ## 它能做什么
 
@@ -52,7 +52,7 @@
 
 ---
 
-<a name="screenshots"></a>
+<a id="screenshots"></a>
 
 ## 界面一览
 
@@ -86,7 +86,7 @@
 > 界面截图为示例数据。
 ---
 
-<a name="quick-start"></a>
+<a id="quick-start"></a>
 
 ## 快速开始
 
@@ -124,7 +124,7 @@ python -m zhs --help
 
 ---
 
-<a name="login"></a>
+<a id="login"></a>
 
 ## 登录方式
 
@@ -138,7 +138,7 @@ python -m zhs --help
 
 ---
 
-<a name="config"></a>
+<a id="config"></a>
 
 ## 配置项
 
@@ -159,7 +159,7 @@ python -m zhs --help
 
 ---
 
-<a name="question-bank"></a>
+<a id="question-bank"></a>
 
 ## 题库缓存是怎么工作的
 
@@ -193,7 +193,7 @@ data/cache/
 
 ---
 
-<a name="privacy"></a>
+<a id="privacy"></a>
 
 ## 数据与隐私
 
@@ -211,7 +211,7 @@ data/
 
 ---
 
-<a name="structure"></a>
+<a id="structure"></a>
 
 ## 目录结构
 
@@ -240,7 +240,7 @@ data/
 
 ---
 
-<a name="build"></a>
+<a id="build"></a>
 
 ## 从源码构建
 
@@ -261,7 +261,7 @@ python -m PyInstaller --noconfirm --onefile --windowed \
 
 ---
 
-<a name="dev"></a>
+<a id="dev"></a>
 
 ## 开发与质量
 
@@ -276,7 +276,7 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python 3.13 / 
 
 ---
 
-<a name="diff"></a>
+<a id="diff"></a>
 
 ## 与最初模板版本的区别
 
@@ -297,7 +297,7 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python 3.13 / 
 
 ---
 
-<a name="license"></a>
+<a id="license"></a>
 
 ## 许可与致谢
 
