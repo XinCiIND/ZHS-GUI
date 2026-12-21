@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file.
 
+本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [2.0.0] - 2026-12-21
+
+> **重大版本**：桌面 GUI「知到刷课助手」并入本仓库；运行时数据与程序彻底隔离；考试/作业的题库缓存真正跑通。
+
+### 新增
+
+- **gui**: 新增桌面 GUI `zhs_gui` 包（Tkinter，Windows 单文件 exe，双击即用）
+  - 课程列表、任务进度区（每个视频/作业独立进度条）、运行日志面板
+  - 深色 / 浅色主题一键切换
+  - 扫码登录、浏览器登录态导入、登出、当前账号查看
+  - 视频 / 作业 / 考试三类任务的启动、停止与参数配置（倍速、时限、随机暂停、验证码重试）
+- **data**: 运行时数据与程序隔离，统一落在 `<程序根>/data/`
+  - `data/private/`：`config.toml`（含 API Key、fp）、`cookies.json`、二维码、浏览器 profile
+  - `data/logs/`：按天滚转的运行日志（敏感字段自动脱敏）
+  - `data/cache/`：题库缓存，**按课程名分目录**，每门课一个 SQLite 库
+- **cache**: 题库缓存按课程拆库，`course.json` 记录 course_id ↔ 目录映射，支持按 course_id 反查
+- **exam**: 考试中由模型作答的答案**即时写入题库缓存**，并在日志标注「已录入题库缓存」
+- **homework**: 提交后核对对错写入缓存，日志标注「已录入题库缓存: N 题」
+- **logging**: 每题先显示「题库缓存: 命中/未命中」，再显示答案来源（缓存正确 / 缓存排除 / LLM）
+- **docs**: 仓库 README 重写（界面截图、功能表、配置表、目录结构、隐私说明）
+
+### 修复
+
+- **exam**: 修复「明明开启了考试，却提示无待处理考试」
+  - `limitTime=null` 让 pydantic 拒绝整条考试并被静默丢弃（一次扫描 12 条只剩 1 条）
+  - `pending` 过滤误用 `studentEndTime`——平台开考后会写入该字段，导致**已开考的考试被剔除**
+  - `is_started` 漏判 `progressType=2`，与 `is_in_progress` 判据统一
+  - 平台 `flag=1/0` 过滤不可靠（两次调用返回同一批）→ 改为按考试自身 state/submitTime 归类并按 id 去重
+- **worker**: 修复保存答案的闭包晚绑定——`_with_captcha` 重试时可能用到错误的候选 stuExamId
+- **gui**: 浏览器登录态导入 / 登出清理 / Edge profile 改用 `data/private/` 路径（此前写到 `data/`，程序读不到，导致「导入成功但登录态已过期」）
+- **lint**: 修复 ruff 12 项错误与 9 个文件格式不合规
+- **types**: mypy strict 全量通过（181 个源文件）
+- **test**: 测试期间拦截线上题库域名，不再消耗用户的线上查询额度
+
+### 变更
+
+- **layout**: `zhs_gui.py`（5721 行单文件）拆分为 `zhs_gui/` 包：`common` / `utils` / `widgets` / `theme` / `app` / `entry`
+- **paths**: 运行时数据目录 `.zhs/` → `data/`（旧数据自动迁移，敏感数据集中在 `data/private/`）
+- **project**: 本地工作版本与仓库上传版本统一——**使用版本 == 上传版本 == 程序本体**
+
+### 依赖
+
+- Python >= 3.13, < 3.15
 ## [0.2.0] - 2026-11-25
 
 ### Features
