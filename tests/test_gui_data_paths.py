@@ -6,10 +6,15 @@
 结果"导入成功但登录态校验失败"（2026-12-21 实测）。
 """
 
+import sys
 from pathlib import Path
 
-import zhs_gui
-from zhs.utils.path import get_cookies_path, get_edge_session_dir, get_private_dir
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # CI 用 uv run pytest，不会把仓库根放进 sys.path
+    sys.path.insert(0, str(ROOT))
+
+import zhs_gui  # noqa: E402
+from zhs.utils.path import get_cookies_path, get_edge_session_dir, get_private_dir  # noqa: E402
 
 APP_PY = Path(zhs_gui.__file__).parent / "app.py"
 
