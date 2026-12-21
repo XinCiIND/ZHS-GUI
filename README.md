@@ -51,13 +51,13 @@
 
 ## 界面一览
 
-### 深色主题
-
-![深色主题主界面](docs/images/01-main-dark.png)
-
 ### 浅色主题
 
 ![浅色主题主界面](docs/images/02-main-light.png)
+
+### 深色主题
+
+![深色主题主界面](docs/images/01-main-dark.png)
 
 ### 课程列表
 
