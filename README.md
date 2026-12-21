@@ -181,7 +181,6 @@ data/
 
 - `data/` 已加入 `.gitignore`，**不会被提交进仓库**
 - 日志中的 `token=`、`password=`、`apiKey=`、`Bearer` 等字段自动替换为 `***`
-- 截图使用演示数据，不含真实账号信息
 
 ---
 
