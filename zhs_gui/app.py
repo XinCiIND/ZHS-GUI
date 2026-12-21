@@ -2981,6 +2981,49 @@ class App:
 
     # ---------------- 课程列表刷新 ----------------
 
+    def _index_course_rows(self) -> dict[tuple[int, str], str]:
+        """按 (courseId, recruitId) 建立课程行索引，并顺带清掉历史遗留的重复行
+
+        同一门课在不同账号 / 不同招募下可能重复；旧实现把"登录已过期"的行直接
+        追加进列表，重新登录后刷新就会看到同一门课出现两次（2026-12-21 实测）。
+        这里统一以 (courseId, recruitId) 作为行的唯一标识，重复只保留最后一行。
+        """
+        index: dict[tuple[int, str], str] = {}
+        for item in self.tree.get_children():
+            try:
+                values = self.tree.item(item, "values")
+                key = (int(values[1]), str(values[2]))
+            except Exception:
+                continue
+            if key in index:
+                with contextlib.suppress(Exception):
+                    self.tree.delete(index[key])
+            index[key] = item
+        return index
+
+    def _mark_courses_login_expired(self) -> None:
+        """登录态失效：把已有课程行标记为"登录已过期"，不追加新行
+
+        旧实现在这里直接 tree.insert，课程列表会多出一份重复行。
+        """
+        existing = self._index_course_rows()
+        for c in self._courses:
+            key = (int(c.course_id), str(c.recruit_id))
+            item = existing.get(key)
+            if item is None:
+                self.tree.insert(
+                    "",
+                    "end",
+                    values=(c.course_name, c.course_id, c.recruit_id, "登录已过期", "-"),
+                )
+                continue
+            with contextlib.suppress(Exception):
+                values = list(self.tree.item(item, "values"))
+                if len(values) >= 5:
+                    values[3] = "登录已过期"
+                    values[4] = "-"
+                    self.tree.item(item, values=values)
+
     def _fill_courses(self) -> None:
 
         self._course_items = {}
@@ -3001,12 +3044,7 @@ class App:
 
                 return
 
-            for c in self._courses:
-                self.tree.insert(
-                    "",
-                    "end",
-                    values=(c.course_name, c.course_id, c.recruit_id, "登录已过期", "-"),
-                )
+            self._mark_courses_login_expired()
 
             return
 
@@ -3021,27 +3059,18 @@ class App:
 
         # 就地更新已有行，不要删掉重插：否则列表会"闪出来又瞬间消失"
 
-        existing: dict[int, str] = {}
+        existing = self._index_course_rows()
 
-        for i in self.tree.get_children():
-            try:
-                vals = self.tree.item(i, "values")
+        wanted = {(int(c.course_id), str(c.recruit_id)) for c in self._courses}
 
-                existing[int(vals[1])] = i
-
-            except Exception:
-                continue
-
-        wanted = {int(c.course_id) for c in self._courses}
-
-        for cid, item in existing.items():
-            if cid not in wanted:
+        for key, item in existing.items():
+            if key not in wanted:
                 self.tree.delete(item)
 
         for c in self._courses:
             cid = int(c.course_id)
 
-            item = existing.get(cid)
+            item = existing.get((cid, str(c.recruit_id)))
 
             if item is None:
                 item = self.tree.insert(
