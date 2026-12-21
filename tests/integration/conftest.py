@@ -19,7 +19,7 @@ import pytest
 from zhs.config import AppConfig, ConfigManager
 from zhs.session import ZhsSession
 from zhs.utils.cookie import cookies_to_list, list_to_cookies
-from zhs.utils.path import get_data_dir
+from zhs.utils.path import get_cookies_path, get_data_dir
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -39,14 +39,14 @@ def app_config() -> AppConfig:
 @pytest.fixture(scope="session")
 def cookies_path() -> Path:
     """集成测试 Cookie 文件路径"""
-    return get_data_dir() / "cookies.json"
+    return get_cookies_path()
 
 
 @pytest.fixture(scope="session")
 def logged_in_session(app_config: AppConfig, cookies_path: Path) -> Generator[ZhsSession]:
     """已登录的 ZhsSession
 
-    优先从 .zhs/cookies.json 恢复 Cookie；
+    优先从 data/private/cookies.json 恢复 Cookie；
     如果 Cookie 无效或不存在，则触发扫码登录。
     """
     session = ZhsSession(app_config)

@@ -289,7 +289,7 @@ class TestHomeworkAnalyzerSaveToCache:
 
         analyzer.save_to_cache(item, questions, answers)
 
-        conn = sqlite3.connect(cache._cache_dir / "questions_bank.db")
+        conn = sqlite3.connect(str(cache._db_for(100)))
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT course_name FROM zhidao_questions WHERE course_id=? AND question_id=?",
