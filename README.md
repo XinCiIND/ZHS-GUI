@@ -232,7 +232,7 @@ data/
 │   ├── cli/                 #   命令行入口
 │   ├── question_bank/       #   外部题库客户端
 │   └── zhidao/              #   知到业务（视频 / 作业 / 考试）
-├── tests/                   # 1400 个测试
+├── tests/                   # 1400+ 个测试
 ├── docs/images/             # README 配图
 ├── data/                    # 运行时数据（不入库）
 └── pyproject.toml
@@ -266,7 +266,7 @@ python -m PyInstaller --noconfirm --onefile --windowed \
 ## 开发与质量
 
 ```bash
-pytest tests -q          # 1400 passed
+pytest tests -q          # 1400+ passed
 ruff check src tests zhs_gui
 ruff format --check src tests zhs_gui
 mypy src/ tests/ zhs_gui/
@@ -293,7 +293,7 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python 3.13 / 
 | 作业 | 答完即交 | 每题先保存再按需提交，对错写回缓存 |
 | 登录 | 账号密码登录 | 扫码 / 浏览器登录态导入（cookie 与 fp 一起同步） |
 | 验证码 | 需手动过易盾 | 可选接入识图模型自动求解，失败可跳过 |
-| 工程质量 | 无自动化校验 | ruff + mypy strict 全绿，1400+ 测试，CI 覆盖 3.13 / 3.14 |
+| 工程质量 | 无自动化校验 | 1400+ 项自动化测试，CI 覆盖 Python 3.13 / 3.14 |
 
 ---
 
