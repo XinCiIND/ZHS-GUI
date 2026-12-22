@@ -7,7 +7,7 @@
 name = "zhs"
 authors = [{name="pjm314159"}]
 license = "GPL-3.0-only"
-version = "2.0.0"
+version = "1.0.1"
 description = "知到刷课核心库（配套桌面 GUI「知到刷课助手」）"
 readme = "README.md"
 # 上界与 CI 矩阵一致：新版 Python 上 lxml 等二进制依赖尚无预编译轮子，放开会退回源码编译

@@ -486,6 +486,53 @@ class TestAccountSwitchAndOverlay:
         assert app._activity._collapsed is False
         assert app._activity.status.winfo_ismapped() == 1
 
+    def test_activity_overlay_follows_window_resize(self, app: Any) -> None:
+        """窗口放大后浮层要重新贴到右下角（此前停在小窗时的旧坐标）。"""
+        app.root.geometry("1200x860+-32000+-32000")
+        app.root.update()
+        app._activity.show("正在执行：刷视频", label="RUNNING")
+        app.root.update()
+
+        small = app._activity.canvas.winfo_x(), app._activity.canvas.winfo_y()
+
+        # 放大窗口（模拟全屏）
+        app.root.geometry("1900x1000+-32000+-32000")
+        app.root.update()
+        app._activity.relayout()
+        app.root.update()
+
+        big = app._activity.canvas.winfo_x(), app._activity.canvas.winfo_y()
+
+        # 位置应随窗口右下角移动（x 变大），而不是停在旧坐标
+        assert big[0] > small[0], f"浮层未跟随窗口放大: {small} -> {big}"
+        # 且仍在窗口内
+        root_w = app.root.winfo_width()
+        root_h = app.root.winfo_height()
+        assert big[0] + app._activity.canvas.winfo_width() <= root_w
+        assert big[1] + app._activity.canvas.winfo_height() <= root_h
+
+    def test_activity_overlay_keeps_user_dragged_position(self, app: Any) -> None:
+        """用户手动拖动后，位置按用户意愿固定（不被重置回右下角）。"""
+        app.root.geometry("1200x860+-32000+-32000")
+        app.root.update()
+        app._activity.show("正在执行：刷视频", label="RUNNING")
+        app.root.update()
+
+        # 往左拖（默认贴在最右，往右拖会被夹在边界内看不出变化）
+        app._activity._on_title_press(_FakeEvent(500, 500))
+        app._activity._on_title_motion(_FakeEvent(200, 540))
+        app.root.update()
+        assert app._activity._user_moved is True
+        dragged_x = app._activity.canvas.winfo_x()
+        assert dragged_x < app.root.winfo_width() - app._activity.canvas.winfo_width() - 10
+
+        # 放大窗口后仍保持用户设定的位置
+        app.root.geometry("1900x1000+-32000+-32000")
+        app.root.update()
+        app._activity.relayout()
+        app.root.update()
+        assert app._activity.canvas.winfo_x() == dragged_x
+
     def test_activity_overlay_title_click_event_toggles(self, app: Any) -> None:
         """标题上真的绑了鼠标事件：按下-抬起（未拖动）等于点击。"""
         app._activity.show("正在执行：刷视频", label="RUNNING")

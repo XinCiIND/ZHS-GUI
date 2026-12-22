@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![CI](https://img.shields.io/badge/CI-passing-4CAF50?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Changelog](https://img.shields.io/badge/CHANGELOG-2.0.0-ff69b4?logo=git&logoColor=white)](CHANGELOG.md)
+[![Changelog](https://img.shields.io/badge/CHANGELOG-1.0.1-ff69b4?logo=git&logoColor=white)](CHANGELOG.md)
 
 > ⚠️ 仅供学习交流使用，请遵守所在学校/平台的课程纪律与相关规定。
 

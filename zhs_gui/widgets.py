@@ -347,6 +347,8 @@ class ActivityOverlay:
         self._drag_start: tuple[int, int, int, int] | None = None
         self._drag_moved = False
         self._pos: tuple[int, int] | None = None
+        # 用户是否手动拖动过：拖过才固定自定义位置，否则始终贴右下角
+        self._user_moved = False
         self._layout()
 
     # ---------------- 布局 ----------------
@@ -412,20 +414,29 @@ class ActivityOverlay:
     # ---------------- 标题交互：点击折叠 / 拖动面板 ----------------
 
     def _place(self) -> None:
-        """把面板放到指定位置；没拖动过时贴右下角。"""
-        w = self.canvas.winfo_width() or self._width()
-        h = self.canvas.winfo_height() or 90
-        rw = self.root.winfo_width()
-        rh = self.root.winfo_height()
-        if self._pos is not None:
+        """把面板放到指定位置。
+
+        默认用相对锚点（贴右下角）：窗口从小窗变全屏时位置随之更新，
+        不会停在小窗时的旧坐标——此前用绝对像素记忆位置，导致放大后错位。
+        只有用户手动拖动过（_user_moved）才固定为自定义位置。
+
+        """
+        if self._user_moved and self._pos is not None:
+            w = self.canvas.winfo_width() or self._width()
+            h = self.canvas.winfo_height() or 90
+            rw = self.root.winfo_width()
+            rh = self.root.winfo_height()
             x, y = self._pos
-        else:
-            x = max(0, rw - w - 12)
-            y = max(0, rh - h - 12)
-        x = max(0, min(x, max(0, rw - w)))
-        y = max(0, min(y, max(0, rh - h)))
-        self._pos = (x, y)
-        self.canvas.place_configure(x=x, y=y, relx=0.0, rely=0.0)
+            # 窗口变小后要把自定义位置夹回可视范围内
+            x = max(0, min(x, max(0, rw - w)))
+            y = max(0, min(y, max(0, rh - h)))
+            self._pos = (x, y)
+            # anchor 必须换成 nw：x/y 是面板左上角坐标，
+            # 沿用默认的 se 会把坐标当成右下角，导致位置偏移一个面板宽/高
+            self.canvas.place_configure(x=x, y=y, relx=0.0, rely=0.0, anchor="nw")
+            return
+        # 默认：相对锚点，右下角内缩 12px
+        self.canvas.place_configure(relx=1.0, rely=1.0, x=-12, y=-12, anchor="se")
 
     def _on_title_press(self, event: Any) -> None:
         """记录拖动起点。"""
@@ -448,6 +459,7 @@ class ActivityOverlay:
             self._drag_moved = True
         if not self._drag_moved:
             return
+        self._user_moved = True
         self._pos = (cx + dx, cy + dy)
         self._place()
 
