@@ -2,9 +2,9 @@
 
 # 知到刷课助手
 
-**智慧树 / 知到（zhihuishu）课程自动化助手 · 桌面 GUI 版**
+**智慧树 / 知到（zhihuishu）课程自动化助手 · Windows 桌面版**
 
-单文件 Windows 程序，双击即用；视频、作业、考试一站式处理。
+视频、作业、考试三合一：单文件 exe，双击即用，图形界面操作，无需命令行。
 
 [![Python](https://img.shields.io/badge/Python-3.13%20%7C%203.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-green.svg)](LICENSE)
@@ -301,10 +301,4 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python 3.13 / 
 
 ## 许可与致谢
 
-本项目基于 **[pjm314159/zhs](https://github.com/pjm314159/zhs)**（原作者 pjm314159）开发，遵循 **GPL-3.0-only**。
-
-- 上游仓库：<https://github.com/pjm314159/zhs>
-- 原作者：pjm314159
-- 本仓库为桌面 GUI 改版，详见 [NOTICE.md](NOTICE.md) 与 [CHANGELOG.md](CHANGELOG.md)
-
-> GPL-3.0 传染性许可：衍生作品同样以 GPL-3.0-only 发布。
+本项目基于 **[pjm314159/zhs](https://github.com/pjm314159/zhs)** 二次开发，遵循 **GPL-3.0-only**，详见 [NOTICE.md](NOTICE.md) 与 [CHANGELOG.md](CHANGELOG.md)。
