@@ -269,6 +269,53 @@ class TestOpenAICompletion:
         assert call_kwargs["model"] == "gpt-3.5-turbo"
 
 
+class TestQuestionBudget:
+    """单题总预算：所有重试加起来不超过预算（否则一道题能拖死整场考试）"""
+
+    @patch("zhs.llm.openai.OpenAI")
+    def test_budget_stops_retrying(self, mock_openai_cls: MagicMock) -> None:
+        """预算用尽后不再重试，直接报错"""
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        stream = _FakeStream(["late"], gap=1.0)
+        mock_client.chat.completions.create.return_value = stream
+
+        provider = OpenAIProvider(
+            api_key="test-key",
+            model_name="gpt-4",
+            max_retries=3,
+            timeout=5.0,
+            idle_timeout=0.2,
+            question_budget=0.35,
+        )
+        started = time.monotonic()
+        with pytest.raises(ZhsError, match="budget exhausted"):
+            provider.completion("prompt")
+
+        # 关键：不能因为重试把预算放大好几倍
+        assert time.monotonic() - started < 1.5
+        assert mock_client.chat.completions.create.call_count <= 2
+
+    @patch("zhs.llm.openai.OpenAI")
+    def test_budget_zero_keeps_old_behaviour(self, mock_openai_cls: MagicMock) -> None:
+        """预算为 0（不限）时行为与原来一致：按 idle_timeout 超时"""
+        mock_client = MagicMock()
+        mock_openai_cls.return_value = mock_client
+        stream = _FakeStream(["late"], gap=1.0)
+        mock_client.chat.completions.create.return_value = stream
+
+        provider = OpenAIProvider(
+            api_key="test-key",
+            model_name="gpt-4",
+            max_retries=1,
+            timeout=5.0,
+            idle_timeout=0.2,
+            question_budget=0,
+        )
+        with pytest.raises(ZhsError, match="timeout"):
+            provider.completion("prompt")
+
+
 class TestIdleTimeout:
     """空闲超时由构造参数控制，不再依赖模块常量"""
 

@@ -273,6 +273,7 @@ def init_llm(config: AppConfig) -> Any:
         max_token=ai.max_token,
         timeout=ai.stream_timeout,
         idle_timeout=ai.stream_idle_timeout,
+        question_budget=ai.question_budget,
     )
 
 

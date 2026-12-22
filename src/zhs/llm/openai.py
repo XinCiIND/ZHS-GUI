@@ -13,6 +13,7 @@ from openai import OpenAI
 from zhs.config import DEFAULT_STREAM_IDLE_TIMEOUT, DEFAULT_STREAM_TIMEOUT
 from zhs.exceptions import ZhsError
 from zhs.llm.base import LLMProvider
+from zhs.utils.display import msg_warn
 
 
 class OpenAIProvider(LLMProvider):
@@ -33,6 +34,7 @@ class OpenAIProvider(LLMProvider):
         max_token: int = 27900,
         timeout: float = DEFAULT_STREAM_TIMEOUT,
         idle_timeout: float = DEFAULT_STREAM_IDLE_TIMEOUT,
+        question_budget: float = 0.0,
     ) -> None:
         self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
         self._model_name = model_name
@@ -42,6 +44,10 @@ class OpenAIProvider(LLMProvider):
         self._max_token = max_token
         self._timeout = timeout
         self._idle_timeout = idle_timeout
+        # 单题总预算（秒）：所有重试累计的上限。0 表示不额外限制。
+        # 没有它时，「首包超时」会被 ×重试次数放大：一道题最坏要等
+        # idle_timeout × max_retries，界面看起来就是彻底卡死。
+        self._question_budget = question_budget
 
     def completion(
         self,
@@ -57,21 +63,46 @@ class OpenAIProvider(LLMProvider):
         # Token 截断
         prompt = self._truncate_prompt(prompt)
 
+        budget_deadline = time.monotonic() + self._question_budget if self._question_budget > 0 else None
+
         for attempt in range(self._max_retries):
+            if budget_deadline is not None:
+                left = budget_deadline - time.monotonic()
+                if left <= 0:
+                    logger.error(f"OpenAI 单题时间预算已用尽（{self._question_budget:.0f}s），放弃本题重试")
+                    raise ZhsError(f"OpenAI question budget exhausted after {self._question_budget:.0f}s")
+                # 本次尝试最多只能用到预算剩余量，避免一次重试把预算吃光
+                attempt_timeout = min(self._timeout, left)
+                attempt_idle = min(self._idle_timeout, left)
+            else:
+                attempt_timeout = self._timeout
+                attempt_idle = self._idle_timeout
             try:
-                return self._stream_completion(prompt, aim_start, aim_end)
+                return self._stream_completion(
+                    prompt, aim_start, aim_end, timeout=attempt_timeout, idle_timeout=attempt_idle
+                )
             except Exception as e:
                 if _is_non_retryable(e):
                     logger.error(f"OpenAI 调用失败（HTTP {_status_code(e)}，不重试）: {e}")
                     raise ZhsError(f"OpenAI API error (non-retryable, HTTP {_status_code(e)}): {e}") from e
                 logger.error(f"OpenAI attempt {attempt + 1}/{self._max_retries} failed: {e}")
+                # 进度反馈：单次调用最长可能等满 idle_timeout，不提示的话界面看起来像卡死
+                hint = f"模型响应超时（{self._idle_timeout:.0f}s 无数据），重试 {attempt + 2}/{self._max_retries}"
+                print(f"    {msg_warn(hint)}", flush=True)
                 if attempt < self._max_retries - 1:
                     time.sleep(self._retry_delay)
                 else:
                     raise ZhsError(f"OpenAI API error after {self._max_retries} retries: {e}") from e
         raise ZhsError("Unexpected error in OpenAI completion")
 
-    def _stream_completion(self, prompt: str, aim_start: str = "```answer", aim_end: str = "```") -> str:
+    def _stream_completion(
+        self,
+        prompt: str,
+        aim_start: str = "```answer",
+        aim_end: str = "```",
+        timeout: float | None = None,
+        idle_timeout: float | None = None,
+    ) -> str:
         """流式响应解析（含提前终止和真正的超时保护）
 
         使用后台线程读取 stream chunks，主线程通过 Queue.get(timeout) 实现真正的超时。
@@ -85,11 +116,13 @@ class OpenAIProvider(LLMProvider):
         `reasoning_content`（`delta.content` 为空）时，空 delta 也会入队作为活跃信号，
         避免长思考被误判为连接已死。
         """
+        total_timeout = self._timeout if timeout is None else timeout
+        idle = self._idle_timeout if idle_timeout is None else idle_timeout
         stream = self._client.chat.completions.create(
             model=self._model_name,
             messages=[{"role": "user", "content": prompt}],
             stream=True,
-            timeout=self._timeout,
+            timeout=total_timeout,
             **self._extra,
         )
 
@@ -142,17 +175,21 @@ class OpenAIProvider(LLMProvider):
 
         try:
             while True:
-                remaining = self._timeout - (time.monotonic() - start_time)
+                remaining = total_timeout - (time.monotonic() - start_time)
                 if remaining <= 0:
-                    logger.error(f"OpenAI 流式响应超时（>{self._timeout}s），已收集 {len(collected)} 个 chunk")
-                    raise ZhsError(f"OpenAI stream timeout after {self._timeout}s")
+                    logger.error(f"OpenAI 流式响应超时（>{total_timeout}s），已收集 {len(collected)} 个 chunk")
+                    raise ZhsError(f"OpenAI stream timeout after {total_timeout}s")
 
                 try:
-                    item = chunk_queue.get(timeout=min(remaining, self._idle_timeout))
+                    item = chunk_queue.get(timeout=min(remaining, idle))
                 except Empty:
                     # 超时未收到 chunk
                     elapsed = time.monotonic() - start_time
                     logger.error(f"OpenAI 流式响应超时（{elapsed:.1f}s 无数据），已收集 {len(collected)} 个 chunk")
+                    print(
+                        f"    {msg_warn(f'模型 {elapsed:.0f}s 无响应（首包超时 {self._idle_timeout:.0f}s）')}",
+                        flush=True,
+                    )
                     raise ZhsError(f"OpenAI stream timeout after {elapsed:.1f}s") from None
 
                 if item is None:

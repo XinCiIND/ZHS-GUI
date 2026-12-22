@@ -31,6 +31,9 @@ from zhs.utils.path import get_config_path
 # 流式响应默认超时（秒）：AIConfig 与 OpenAIProvider 共用，避免两处硬编码
 DEFAULT_STREAM_TIMEOUT = 120.0
 DEFAULT_STREAM_IDLE_TIMEOUT = 30.0
+# 单题 LLM 调用总预算（秒）：含所有重试。
+# 上限约 idle_timeout × (重试次数 + 1)，保证一道题最多占用这么久。
+DEFAULT_QUESTION_BUDGET = 90.0
 
 
 class VideoConfig(BaseModel):
@@ -167,6 +170,11 @@ class AIConfig(BaseModel):
         default=DEFAULT_STREAM_IDLE_TIMEOUT,
         gt=0,
         description="OpenAI 兼容接口相邻 chunk 空闲等待上限（秒），决定首包最长等待",
+    )
+    question_budget: float = Field(
+        default=DEFAULT_QUESTION_BUDGET,
+        gt=0,
+        description="单题 LLM 调用总预算（秒，含所有重试）；超预算即放弃本题并降级，不拖慢整场考试",
     )
 
     @model_validator(mode="after")

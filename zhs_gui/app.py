@@ -955,6 +955,27 @@ class App:
 
     # ---------------- 输出分发 ----------------
 
+    def _bind_logger_to_bus(self) -> None:
+        """把 loguru 的日志接到 GUI 日志泵。
+
+        setup_logger 在 GUI 里以 console_log=False 调用，只注册了文件 sink，
+        因此 logger.error(...)（如 LLM 超时）只进文件，界面上完全看不到——
+        表现就是「日志没有更新、不知道卡在哪」。
+        这里补一个 sink，把 loguru 记录转发进日志泵。
+
+        """
+        try:
+            from loguru import logger
+
+            def _sink(message: Any) -> None:
+                text = str(message).strip()
+                if text:
+                    self._bus.q.put(("log", text))
+
+            logger.add(_sink, level="WARNING", format="{message}")
+        except Exception:
+            pass
+
     def _drain(self) -> None:
 
         try:
@@ -2358,6 +2379,7 @@ class App:
             pass
 
         setup_logger(cfg, False, False)
+        self._bind_logger_to_bus()
 
         sess = ZhsSession(cfg)
 

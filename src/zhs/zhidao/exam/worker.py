@@ -127,7 +127,18 @@ class ExamWorker(HomeworkWorker):
             self._reporter.progress(f"  {bar_str} [{styled(qt_name, _C.CYAN)}] {question_text}... ")
 
             # 生成答案
-            outcome = self._resolve_answer(question, exam)  # type: ignore[arg-type]
+            # 必须兜住异常：LLM 超时/网络抖动若向上抛，整场考试会在这里中断，
+            # 后面所有题都不再作答（表现为进度条停在某一处不再前进）。
+            try:
+                outcome = self._resolve_answer(question, exam)  # type: ignore[arg-type]
+            except Exception as e:
+                logger.warning(f"第 {i} 题生成答案异常，跳过: {type(e).__name__}: {e}")
+                self._reporter.wipe_line()
+                self._reporter.print(
+                    f"  {progress_bar(i, len(questions), width=30)} [{styled(qt_name, _C.CYAN)}] {question_text}"
+                )
+                self._reporter.print(f"    {msg_warn(f'生成答案异常，跳过: {e}')}")
+                continue
             answer, source = outcome.answer, outcome.source
             if answer is None:
                 self._reporter.wipe_line()

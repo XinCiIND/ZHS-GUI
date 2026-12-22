@@ -58,5 +58,6 @@ class LLMProviderFactory:
                 model_name=ai_config.model,
                 timeout=ai_config.stream_timeout,
                 idle_timeout=ai_config.stream_idle_timeout,
+                question_budget=ai_config.question_budget,
             )
         return None

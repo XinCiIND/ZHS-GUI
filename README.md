@@ -154,6 +154,8 @@ python -m zhs --help
 | | `允许重做未达标作业` | 开 | 得分率低于阈值时自动重做 |
 | | `验证码失败时跳过该任务继续` | 开 | 跳过而不是整门课中止 |
 | **AI** | `enabled` / `api_key` / `base_url` / `model` | — | 任意 OpenAI 兼容接口 |
+| | `stream_idle_timeout` | `30` | 模型首个响应（首包）最长等待秒数；超时即重试 |
+| | `question_budget` | `90` | 单题模型调用总预算（含所有重试）；超预算本题降级为随机答案，不拖慢整场考试 |
 | **题库** | `enabled` / `token` | 关 | [enncy.cn](https://tk.enncy.cn) 个人中心获取 token；启用后作为大模型的**参考来源** |
 | **验证码** | `enabled` / `api_key` / `model` | 关 | 识图模型，用于滑块 / 点选求解 |
 

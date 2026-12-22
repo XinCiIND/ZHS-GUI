@@ -9,12 +9,14 @@
 """
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from zhs.cache.zhidao_cache import ZhidaoHomeworkCache
 from zhs.config import AppConfig, ExamConfig
+from zhs.exceptions import ZhsError
 from zhs.session import ZhsSession
 from zhs.zhidao.exam.models import ExamInfo
 from zhs.zhidao.exam.worker import ExamWorker
@@ -290,6 +292,40 @@ class TestRunExam:
 
         # 两题都尝试保存（第一题失败，第二题成功）
         assert session.exam_save_answer.call_count == 2
+
+    @patch("zhs.zhidao.exam.worker.time.sleep")
+    def test_run_exam_llm_exception_does_not_abort_exam(self, mock_sleep: MagicMock) -> None:
+        """单题 LLM 超时/异常不能中断整场考试（2026-12-22 实测卡在 26% 的根因）
+
+        模型接口首包超时会让 _resolve_answer 抛异常；未捕获时整场考试直接中断，
+        后面所有题都不再作答，界面表现为进度条停住、日志也不再更新。
+        """
+        session = _make_mock_session()
+        config = _make_config()
+        cache = _make_cache()
+
+        q1 = _make_question(eid="eid1==")
+        q2 = _make_question(eid="eid2==")
+        session.exam_do.return_value = _make_do_exam_response([q1, q2])
+        session.exam_save_answer.return_value = {"statu": "1"}
+
+        worker = ExamWorker(session, config, cache)
+        exam = _make_exam()
+
+        # 第一题生成答案抛异常（模拟 LLM 超时），第二题正常
+        original = worker._resolve_answer
+
+        def flaky(question: Any, item: Any) -> Any:
+            if getattr(question, "eid", None) == "eid1==":
+                raise ZhsError("OpenAI stream timeout after 90.0s")
+            return original(question, item)
+
+        worker._resolve_answer = flaky  # type: ignore[method-assign]
+
+        worker.run_exam(exam, "10002", "1000")
+
+        # 第一题跳过，第二题仍要作答并保存
+        assert session.exam_save_answer.call_count == 1
 
     @patch("zhs.zhidao.exam.worker.time.sleep")
     def test_run_exam_no_submit(self, mock_sleep: MagicMock) -> None:
